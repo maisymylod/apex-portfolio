@@ -1,7 +1,8 @@
 """End-to-end agent.daily runs with mocked yfinance + tmp state. No network.
 
-Verifies the whole orchestration: seed -> mark -> risk -> learning -> BL ->
-MC -> options -> realized/benchmark/data-quality -> history append -> journal,
+Verifies the whole orchestration: new $1k book -> strategy targets -> executed
+trades -> mark -> risk -> MC -> realized/benchmark/data-quality -> history
+append -> trades.csv -> journal,
 including the history.csv header migration and the append-only column contract.
 """
 from __future__ import annotations
@@ -12,17 +13,19 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from agent import analytics, daily, planner, portfolio, prices, risk
+from agent import analytics, daily, portfolio, prices, strategy
 
 
 @pytest.fixture
 def fake_market():
     """Deterministic synthetic closes for the whole universe, ending today."""
     rng = np.random.default_rng(7)
-    tickers = planner.universe_tickers()
+    tickers = strategy.all_tickers()
+    n = 480  # enough for 252d momentum + 200d trend
     end = pd.Timestamp.now(tz="UTC").tz_localize(None).normalize()
-    idx = pd.date_range(end=end, periods=120, freq="D")
-    base = 100.0 * np.exp(np.cumsum(rng.normal(0.0004, 0.012, size=(120, len(tickers))), axis=0))
+    idx = pd.date_range(end=end, periods=n, freq="D")
+    drift = np.linspace(-0.001, 0.002, len(tickers))  # some trend up, some down
+    base = 100.0 * np.exp(np.cumsum(rng.normal(drift, 0.012, size=(n, len(tickers))), axis=0))
     return pd.DataFrame(base, index=idx, columns=tickers)
 
 
@@ -33,8 +36,7 @@ def sandbox(monkeypatch, tmp_path, fake_market):
     monkeypatch.setattr(portfolio, "STATE_DIR", state_dir)
     monkeypatch.setattr(portfolio, "PORTFOLIO_PATH", state_dir / "portfolio.json")
     monkeypatch.setattr(portfolio, "HISTORY_PATH", state_dir / "history.csv")
-    monkeypatch.setattr(risk, "STATE_DIR", state_dir)
-    monkeypatch.setattr(risk, "LEARN_PATH", state_dir / "learning.json")
+    monkeypatch.setattr(daily, "TRADES_PATH", state_dir / "trades.csv")
     monkeypatch.setattr(daily, "JOURNAL_DIR", tmp_path / "journal")
     monkeypatch.setattr(daily, "README", tmp_path / "README.md")  # absent: update skipped
 
@@ -51,12 +53,21 @@ def sandbox(monkeypatch, tmp_path, fake_market):
 
 
 def test_daily_end_to_end_two_runs(sandbox):
-    assert daily.main() == 0  # run 1: seeds, then marks
-    assert daily.main() == 0  # run 2: same-day rerun
+    assert daily.main() == 0  # run 1: new book, buys targets
+    assert daily.main() == 0  # run 2: same-day rerun, same week -> no trades
 
     state = json.loads((sandbox / "state" / "portfolio.json").read_text())
+    assert state["version"] == 2
+    assert state["starting_capital"] == 1000.0
+    assert "SPY" in state["positions"] and "QQQ" in state["positions"]
+    assert 0 <= state["cash"] < 5.0, "almost everything deployed (rest is SGOV)"
+    assert sum(state["target_weights"].values()) == pytest.approx(1.0)
+    trades = (sandbox / "state" / "trades.csv").read_text().strip().splitlines()
+    assert trades[0].split(",") == daily.TRADES_HEADER
+    assert len(trades) - 1 == len(state["positions"]), "run 2 must not trade again"
+    assert all(t.split(",")[2] == "BUY" for t in trades[1:])
     for key in ("realized", "benchmark", "attribution", "risk_decomposition",
-                "stress_tests", "data_quality", "bl_weights", "mc_report"):
+                "stress_tests", "data_quality", "target_weights", "strategy", "mc_report"):
         assert key in state, f"portfolio.json missing {key}"
     assert state["data_quality"]["status"] == "ok"
     assert state["benchmark"]["source"].startswith("SPY")
@@ -80,9 +91,9 @@ def test_daily_end_to_end_two_runs(sandbox):
     assert float(last[-2]) > 0                       # bench_value populated
 
     # attribution invariant: position cum contributions sum to the book's
-    # recorded pnl_pct (cash contributes zero); csv rounds to 2dp
+    # recorded pnl_pct, less the 5bp trading costs paid in cash (~0.05pp)
     contribs = [p["cum_contribution_pct"] for p in state["attribution"]["positions"]]
-    assert sum(contribs) == pytest.approx(float(last[5]), abs=0.01)
+    assert sum(contribs) == pytest.approx(float(last[5]), abs=0.1)
     cd = state["attribution"]["cash_drag"]
     assert cd["cash_weight_pct"] is not None
     assert cd["sleeve_cum_return_pct"] is not None
@@ -109,6 +120,9 @@ def test_daily_end_to_end_two_runs(sandbox):
     text = journals[0].read_text()
     for section in (
         "**Data quality:** ok",
+        "## Trades today",
+        "## Strategy",
+        "### Target vs actual",
         "## Realized performance",
         "REALIZED, not simulated",
         "## Benchmark comparison",
@@ -122,7 +136,8 @@ def test_daily_end_to_end_two_runs(sandbox):
 
 
 def test_daily_survives_missing_quant_history(sandbox, monkeypatch):
-    """If the history fetch dies, the run must still mark, append, and journal."""
+    """If the history fetch dies, the run must still mark, append, and journal
+    (held names fall back to fetch_close_prices)."""
     assert daily.main() == 0  # seed first with healthy data
 
     def broken_history(tickers, days=90):

@@ -425,7 +425,7 @@ def risk_decomposition(
     }
 
 
-# Deterministic shock scenarios tied to the stated thesis priors (planner.py:
+# Deterministic shock scenarios tied to the AI-buildout thesis (v1 planner priors:
 # power/nuclear buildout, hyperscaler compute, semis hedged, HPC-pivot miners).
 # Fractions are instantaneous price shocks; benchmark_shock is the assumed
 # SPY move under the same scenario. No randomness anywhere.
@@ -495,10 +495,15 @@ def stress_tests(
         sector_shocks = sc.get("sector_shocks", {})
         ticker_shocks = sc.get("ticker_shocks", {})
         impact = 0.0
+        # v2 sectors: the core ETFs move with the scenario's benchmark, the
+        # T-bill sleeve is unshocked, and datacenter "infra" names take the
+        # power shock unless a scenario sets one explicitly.
+        shocks = {"core": sc.get("benchmark_shock", 0.0), "cash": 0.0, **sector_shocks}
+        shocks.setdefault("infra", sector_shocks.get("power", sector_shocks.get("other", 0.0)))
         for p in positions:
             shock = ticker_shocks.get(
                 p["ticker"],
-                sector_shocks.get(sector_map.get(p["ticker"], "other"), 0.0),
+                shocks.get(sector_map.get(p["ticker"], "other"), 0.0),
             )
             impact += p["market_value"] * shock
         book_pct = impact / total_value * 100
@@ -523,20 +528,20 @@ def data_quality_report(
 ) -> dict:
     """Detect missing or stale price data instead of letting it pass silently.
 
-    A position missing from px has been EXCLUDED from the mark (its market
-    value silently vanished from totals) — that is the worst failure mode
-    because it records a fake P&L swing into history.csv permanently.
+    A position missing from px is marked at its last known price (stale).
+    That keeps totals honest but the mark can drift, so the run is flagged
+    degraded and daily.py will not trade until prices are back.
     """
     issues = []
     missing = sorted(t for t in position_tickers if t not in px)
     if missing:
         issues.append(
-            "missing close price (position EXCLUDED from mark, totals understated): "
+            "missing close price (marked at last known price, trading paused): "
             + ", ".join(missing)
         )
     last_bar = None
     if history is None or getattr(history, "empty", True):
-        issues.append("no price history frame: BL/MC/benchmark skipped this run")
+        issues.append("no price history frame: strategy/MC/benchmark skipped this run")
     else:
         ts = history.index[-1]
         last_bar_d = ts.date() if hasattr(ts, "date") else date.fromisoformat(str(ts)[:10])

@@ -21,7 +21,7 @@
       <a href="#positions">Positions</a>
       <a href="#risk">Risk</a>
       <a href="#journal">Journal</a>
-      <a href="#thesis">Thesis</a>
+      <a href="#thesis">Rules</a>
       <a href="#quant">Quant</a>
     </nav>
   </header>
@@ -29,12 +29,13 @@
   <section class="hero" id="performance">
     <div class="hero-left">
       <div class="hero-eyebrow">Autonomous paper-portfolio agent</div>
-      <h1>An autonomous paper portfolio that mirrors <span class="hl">Situational Awareness Capital</span>.</h1>
+      <h1>A rules-based paper portfolio: <span class="hl">broad-market core, AI-infrastructure satellite</span>.</h1>
       <p class="hero-lede">
-        $1,000 starting capital. Positions inferred from the May 18 2026 13F and
-        the situational-awareness.ai essays. A GitHub Action marks the book to
-        market each weekday at 4:30pm ET, writes a journal entry, and adjusts a
-        per-ticker conviction bias from the day's outcome.
+        v2, restarted at $1,000 on its first run in December 2026. Half the book tracks
+        SPY and QQQ. Up to 45% rotates weekly into the AI-infrastructure names with
+        the strongest 12-month momentum that are still above their 200-day average.
+        A GitHub Action marks the book each weekday and executes the trades.
+        <a href="https://github.com/maisymylod/apex-portfolio/blob/main/archive/v1/POSTMORTEM.md">v1 (May to Dec 2026): -13.6% vs SPY +0.2%. Post-mortem.</a>
       </p>
     </div>
     <div class="stat-grid">
@@ -59,26 +60,28 @@
 
   <section class="band notes-band" id="notes">
     <div class="notes-eyebrow">Overview</div>
-    <h2 class="notes-head">A $1,000 paper portfolio run by an autonomous agent.</h2>
+    <h2 class="notes-head">Version 2, after the first version lost money.</h2>
 
     <div class="notes-body">
       <p>
-        The portfolio holds 13 names inferred from Situational Awareness Capital's
-        May&nbsp;18 2026 13F and the situational-awareness.ai essays (transformative
-        AI by roughly 2027, power generation as the binding constraint). There is
-        no real broker and no real money. Positions are sized by thesis conviction.
+        v1 mirrored a single 13F filing and never traded after day one: it computed
+        rebalances every night and executed none of them, left 16% of the book in
+        idle cash, and ran a beta of 1.2 into an AI-infrastructure drawdown. v2
+        keeps the AI thesis but makes it earn its place. The satellite only holds
+        names that are trending up, and it shrinks automatically when the market
+        or the book turns down. No real broker, no real money.
       </p>
 
       <div class="rules-row">
-        <div class="rule-chip"><span class="rule-k">Constraint 1</span> Mirror only. No positions beyond the published thesis and filing.</div>
+        <div class="rule-chip"><span class="rule-k">Constraint 1</span> Rules only. Every trade comes from the published rules, with no discretionary overrides.</div>
         <div class="rule-chip"><span class="rule-k">Constraint 2</span> Marked to market every weekday. Reproducible, with no manual adjustment after the run.</div>
       </div>
 
       <p>
         A GitHub Action runs each weekday at 4:30pm ET. It pulls prices, marks the
-        book to market, computes realized and SPY-relative analytics, updates a
-        per-ticker conviction bias, and writes a journal entry. Three notes on how
-        the analytics are reported:
+        book to market, rebalances on the first run of each week, computes realized
+        and SPY-relative analytics, and writes a journal entry with every fill.
+        Three notes on how the analytics are reported:
       </p>
 
       <ol class="notes-list">
@@ -94,29 +97,28 @@
           track record, and are marked SIMULATED wherever they appear.
         </li>
         <li>
-          <strong>The pipeline was audited for data-integrity bugs.</strong> One
-          example is below.
+          <strong>The rules were backtested before launch.</strong> Parameters
+          were picked on 2023 to 2024 data only, then checked on 2025 to 2026 and on
+          v1's own live window. Results are in the README.
         </li>
       </ol>
 
       <div class="audit-card">
         <div class="audit-bar">
           <span class="audit-dots"><i></i><i></i><i></i></span>
-          <span class="audit-path">DISCOVERY.md — Gap&nbsp;G : silent data-quality failure</span>
+          <span class="audit-path">v1 post-mortem: the BITF cliff</span>
           <span class="audit-tag">RESOLVED</span>
         </div>
         <p>
-          When a ticker's price failed to download, the original pipeline did not
-          raise an error. It dropped that position from the total, so its market
-          value disappeared and the resulting drop was recorded in the history file
-          as a real loss.
+          On 2026-06-05 Bitfarms changed its ticker from BITF to KEEL. The price
+          feed returned nothing for BITF, and v1 dropped the position from the
+          total. $43.82 vanished from the book on the same day as a 5% selloff,
+          and that is the cliff after the early high of $1,038.
         </p>
         <p>
-          A later audit pass (<code>DISCOVERY.md</code>, Gap&nbsp;G) identified
-          this. The current version marks the affected day <code>degraded</code>
-          rather than silently rewriting the book. The same audit found the
-          learning loop's docstring describing SPY-relative math that the code did
-          not implement.
+          v2 never drops a position. A missing price is marked at the last known
+          price and flagged, trading pauses until the data is clean, and renamed
+          tickers are mapped explicitly.
         </p>
       </div>
 
@@ -124,7 +126,7 @@
       <ul class="question-list">
         <li>Whether model intelligence provides a measurable edge in liquid markets.</li>
         <li>How much reported AI-trading performance reflects similar lookahead or data-integrity errors.</li>
-        <li>How the conviction-bias loop should be validated against realized outcomes.</li>
+        <li>Whether a trend filter on a thematic sleeve beats simply holding SPY once costs are counted.</li>
       </ul>
 
       <p class="bet-line">
@@ -139,7 +141,7 @@
       <div class="section-num">01</div>
       <div>
         <h2>Equity curve</h2>
-        <p class="section-sub">Total portfolio value at each daily mark, vs the $1,000 starting line.</p>
+        <p class="section-sub">Total portfolio value at each daily mark, vs the $1,000 starting line and SPY.</p>
       </div>
     </div>
     <div class="chart-wrap">
@@ -147,6 +149,7 @@
       <div class="chart-foot">
         <span><span class="legend-dot lime"></span> APEX</span>
         <span><span class="legend-dot dim"></span> $1,000 baseline</span>
+        <span><span class="legend-dot blue"></span> SPY, same $1,000</span>
       </div>
     </div>
   </section>
@@ -156,7 +159,7 @@
       <div class="section-num">02</div>
       <div>
         <h2>Positions</h2>
-        <p class="section-sub">13 names sized by thesis conviction. P&amp;L since inception, weight as of last mark.</p>
+        <p class="section-sub">Core ETFs, the satellite names currently selected, and T-bills. Market value and P&amp;L at the last mark.</p>
       </div>
     </div>
     <div class="positions-grid" id="positions-grid"></div>
@@ -167,13 +170,13 @@
       <div class="section-num">03</div>
       <div>
         <h2>Risk snapshot</h2>
-        <p class="section-sub">Sector concentration and flags from the most recent run.</p>
+        <p class="section-sub">Market regime, sector exposure and flags from the most recent run.</p>
       </div>
     </div>
     <div class="risk-wrap">
       <div class="risk-status-card">
         <div class="risk-status" id="risk-status">--</div>
-        <div class="risk-label">Veto status</div>
+        <div class="risk-label">Regime (SPY vs 200d)</div>
       </div>
       <div class="sector-list" id="sector-list"></div>
       <div class="flag-list" id="flag-list"></div>
@@ -195,25 +198,25 @@
     <div class="section-head">
       <div class="section-num">05</div>
       <div>
-        <h2>Thesis priors</h2>
-        <p class="section-sub">Static priors the planner reads on every run. Updated when Aschenbrenner publishes or a new 13F drops.</p>
+        <h2>Strategy rules</h2>
+        <p class="section-sub">The whole strategy. Lives in agent/strategy.py, chosen by scripts/backtest.py.</p>
       </div>
     </div>
     <div class="thesis-grid">
       <div class="thesis-card">
         <div class="thesis-num">01</div>
-        <h3>Transformative AI 2025 to 2027</h3>
-        <p>AGI-level systems by roughly 2027 per the situational-awareness.ai essays. Compute and energy are the binding constraints.</p>
+        <h3>50% core, 5% T-bills</h3>
+        <p>30% SPY and 20% QQQ, always. Cash sits in SGOV so it earns the T-bill rate instead of dragging.</p>
       </div>
       <div class="thesis-card">
         <div class="thesis-num">02</div>
-        <h3>Power buildout is the trade</h3>
-        <p>US generation must expand "tens of percent" before 2030. Nuclear, gas turbines, and fuel cells are the cleanest expressions.</p>
+        <h3>45% AI satellite, earned weekly</h3>
+        <p>From 19 hyperscaler, semi, datacenter-infra, power and miner names, hold the top 9 by 12-1 month momentum that are above their 200-day average. Size by inverse volatility, with a 10% cap per name and 20% per sector. Empty slots go to T-bills.</p>
       </div>
       <div class="thesis-card">
         <div class="thesis-num">03</div>
-        <h3>Semis hedged, not shorted</h3>
-        <p>The Q1 2026 13F shows $7.7B notional in semi puts. Direction is ambiguous on 13F. We keep small longs and let the fund signal carry the risk.</p>
+        <h3>Brakes</h3>
+        <p>SPY below its 200-day average halves the satellite. A book more than 12% below its peak caps the satellite at 25%. Trades only fire when a weight drifts 2pp from target, and each fill pays 5bp.</p>
       </div>
     </div>
   </section>
@@ -223,14 +226,14 @@
       <div class="section-num">06</div>
       <div>
         <h2>Quant analytics</h2>
-        <p class="section-sub">Black-Litterman target weights, Monte Carlo risk (10,000 paths × 252 days), and the protective-put overlay computed on every run.</p>
+        <p class="section-sub">Target vs actual weights, Monte Carlo risk (10,000 paths × 252 days, informational), and every fill the executor has made.</p>
       </div>
     </div>
 
     <div class="quant-wrap">
       <div class="quant-card bl-card">
         <div class="quant-card-head">
-          <h3>BL target vs current</h3>
+          <h3>Target vs actual</h3>
           <span class="quant-meta" id="bl-meta">--</span>
         </div>
         <div class="bl-rows" id="bl-rows"></div>
@@ -247,7 +250,7 @@
 
       <div class="quant-card opt-card">
         <div class="quant-card-head">
-          <h3>Options overlay</h3>
+          <h3>Recent trades</h3>
           <span class="quant-meta" id="opt-status">--</span>
         </div>
         <div class="opt-body" id="opt-body"></div>

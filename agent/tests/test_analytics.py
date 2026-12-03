@@ -407,7 +407,7 @@ def test_data_quality_flags_missing_and_stale():
     )
     assert dq["status"] == "degraded"
     assert dq["missing_prices"] == ["MSFT"]
-    assert any("EXCLUDED from mark" in i for i in dq["issues"])
+    assert any("marked at last known price" in i for i in dq["issues"])
     assert any("stale" in i for i in dq["issues"])
 
 

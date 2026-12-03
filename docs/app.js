@@ -6,25 +6,56 @@ const fmtPct = n => `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`;
 const upDown = n => n >= 0 ? 'up' : 'down';
 
 async function loadAll() {
-  const [portfolio, historyText] = await Promise.all([
-    fetch('data/portfolio.json').then(r => r.json()),
-    fetch('data/history.csv').then(r => r.text()),
-  ]);
-  let learning = { biases: {} };
-  try { learning = await fetch('data/learning.json').then(r => r.json()); } catch (e) {}
+  let portfolio = null, historyText = '';
+  try {
+    [portfolio, historyText] = await Promise.all([
+      fetch('data/portfolio.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }),
+      fetch('data/history.csv').then(r => { if (!r.ok) throw new Error(r.status); return r.text(); }),
+    ]);
+  } catch (e) {
+    document.getElementById('stat-total').textContent = '$1,000.00';
+    document.getElementById('stat-day').textContent = 'Day 0';
+    document.getElementById('last-run').textContent = 'v2 starts at the next run';
+    return;
+  }
+  let tradesText = '';
+  try { tradesText = await fetch('data/trades.csv').then(r => r.ok ? r.text() : ''); } catch (e) {}
   const history = parseHistory(historyText);
+  const trades = parseTrades(tradesText);
   renderStats(portfolio, history);
   renderChart(history);
   renderPositions(portfolio, history);
   renderRisk(portfolio);
   renderTimeline(history);
-  renderQuant(portfolio, history);
+  renderQuant(portfolio, history, trades);
+}
+
+function parseTrades(csv) {
+  if (!csv || !csv.trim()) return [];
+  return csv.trim().split('\n').slice(1).map(r => {
+    const [ts, ticker, side, shares, price, notional, cost, realized] = r.split(',');
+    return { ts, ticker, side, shares: +shares, price: +price, notional: +notional,
+             cost: +cost, realized: +realized };
+  });
+}
+
+// market value from the last known price the agent stored on the position
+function positionValues(p) {
+  const rows = Object.entries(p.positions).map(([t, pos]) => {
+    const px = pos.last_price ?? pos.cost_basis;
+    return { ticker: t, ...pos, price: px, mv: pos.shares * px,
+             pnlPct: (px / pos.cost_basis - 1) * 100 };
+  });
+  const total = rows.reduce((a, r) => a + r.mv, 0) + (p.cash || 0);
+  rows.forEach(r => { r.weight = total ? r.mv / total : 0; });
+  rows.sort((a, b) => b.mv - a.mv);
+  return { rows, total };
 }
 
 function parseHistory(csv) {
   const rows = csv.trim().split('\n').slice(1); // drop header
   return rows.map(r => {
-    const [date, total, cash, holdings, pnl, pnlPct, var95, cvar95, sharpe, pRuin, blRun] = r.split(',');
+    const [date, total, cash, holdings, pnl, pnlPct, var95, cvar95, sharpe, pRuin, blRun, bench] = r.split(',');
     return {
       date,
       total: parseFloat(total),
@@ -36,7 +67,8 @@ function parseHistory(csv) {
       cvar95: cvar95 ? parseFloat(cvar95) : null,
       sharpe: sharpe ? parseFloat(sharpe) : null,
       pRuin: pRuin ? parseFloat(pRuin) : null,
-      blRun: blRun === '1',
+      traded: blRun === '1',
+      bench: bench ? parseFloat(bench) : null,
     };
   });
 }
@@ -63,7 +95,7 @@ function renderChart(history) {
   svg.innerHTML = '';
   if (!history.length) return;
 
-  const values = history.map(h => h.total).concat([1000]);
+  const values = history.map(h => h.total).concat([1000], history.filter(h => h.bench != null).map(h => h.bench));
   const min = Math.min(...values) * 0.995;
   const max = Math.max(...values) * 1.005;
   const xStep = history.length > 1 ? (W - PAD_L - PAD_R) / (history.length - 1) : 0;
@@ -108,6 +140,17 @@ function renderChart(history) {
     svg.appendChild(area);
   }
 
+  // SPY benchmark ($1,000 invested at inception)
+  const benchPts = history.map((h, i) => [i, h.bench]).filter(([, b]) => b != null);
+  if (benchPts.length > 1) {
+    const bp = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    bp.setAttribute('d', benchPts.map(([i, b], k) => `${k === 0 ? 'M' : 'L'} ${x(i)} ${y(b)}`).join(' '));
+    bp.setAttribute('fill', 'none');
+    bp.setAttribute('stroke', '#888888');
+    bp.setAttribute('stroke-width', '1.5');
+    svg.appendChild(bp);
+  }
+
   // main line
   const path = history.map((h, i) => `${i === 0 ? 'M' : 'L'} ${x(i)} ${y(h.total)}`).join(' ');
   const line = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -144,22 +187,22 @@ function renderChart(history) {
 function renderPositions(p, history) {
   const grid = document.getElementById('positions-grid');
   grid.innerHTML = '';
-  const lastDate = history.length ? history[history.length - 1].date : null;
-  const ranked = Object.entries(p.positions).map(([t, pos]) => ({ ticker: t, ...pos }));
-  // pull latest price from state by re-marking inline (cost_basis is the cost; we don't have current price here)
-  // For pnl & price we'd want a richer state file. For v1, use the journal markdown? Skip: derive weight from cost.
-  ranked.sort((a, b) => b.shares * b.cost_basis - a.shares * a.cost_basis);
-  ranked.forEach(r => {
+  const { rows } = positionValues(p);
+  if (!rows.length) {
+    grid.innerHTML = '<div class="quant-empty">No positions yet.</div>';
+    return;
+  }
+  rows.forEach(r => {
     const card = document.createElement('div');
-    card.className = `position-card ${r.conviction.toLowerCase()}`;
+    card.className = `position-card ${r.sector === 'core' || r.sector === 'cash' ? 'high' : 'med'}`;
     card.innerHTML = `
       <div class="pos-header">
         <div class="pos-ticker">${r.ticker}</div>
-        <div class="pos-pnl ${''}">$${(r.shares * r.cost_basis).toFixed(2)}</div>
+        <div class="pos-pnl ${upDown(r.pnlPct)}">${fmtUsd(r.mv)} · ${fmtPct(r.pnlPct)}</div>
       </div>
-      <div class="pos-thesis">${r.thesis}</div>
+      <div class="pos-thesis">${r.thesis || ''}</div>
       <div class="pos-meta">
-        <span>${r.conviction}</span>
+        <span>${r.sector || ''} · ${(r.weight * 100).toFixed(1)}%</span>
         <span>${r.shares.toFixed(4)} sh @ $${r.cost_basis.toFixed(2)}</span>
       </div>
     `;
@@ -168,37 +211,30 @@ function renderPositions(p, history) {
 }
 
 function renderRisk(p) {
-  const sectorMap = {
-    BE: 'power', CEG: 'power', VST: 'power', GEV: 'power',
-    MSFT: 'hyperscaler', GOOG: 'hyperscaler', META: 'hyperscaler',
-    NVDA: 'semi', TSM: 'semi', AVGO: 'semi',
-    CLSK: 'miners', RIOT: 'miners', BITF: 'miners',
-  };
+  const { rows } = positionValues(p);
   const buckets = {};
-  let totalCost = 0;
-  Object.entries(p.positions).forEach(([t, pos]) => {
-    const sec = sectorMap[t] || 'other';
-    const cost = pos.shares * pos.cost_basis;
-    buckets[sec] = (buckets[sec] || 0) + cost;
-    totalCost += cost;
-  });
+  rows.forEach(r => { const s = r.sector || 'other'; buckets[s] = (buckets[s] || 0) + r.weight; });
+  const strat = p.strategy || {};
+  const satellite = new Set(['hyperscaler', 'semi', 'infra', 'power', 'miners']);
   const flags = [];
-  let status = 'GREEN';
-  Object.entries(buckets).forEach(([s, v]) => {
-    if (v / totalCost * 100 > 50) {
-      flags.push(`Sector concentration: ${s} ${(v/totalCost*100).toFixed(1)}% > 50%`);
-      status = 'AMBER';
-    }
+  rows.forEach(r => {
+    if (satellite.has(r.sector) && r.weight > 0.12) flags.push(`Name concentration: ${r.ticker} ${(r.weight * 100).toFixed(1)}% > 12%`);
   });
+  Object.entries(buckets).forEach(([s, w]) => {
+    if (satellite.has(s) && w > 0.22) flags.push(`Sector concentration: ${s} ${(w * 100).toFixed(1)}% > 22%`);
+  });
+  if (strat.throttled) flags.push('Drawdown throttle active: satellite capped at 25%');
+  (p.data_quality?.issues || []).forEach(i => flags.push(`Data: ${i}`));
 
+  const riskOn = strat.risk_on !== false;
   const statusCard = document.querySelector('.risk-status-card');
-  document.getElementById('risk-status').textContent = status;
-  if (status !== 'GREEN') statusCard.classList.add('red');
+  document.getElementById('risk-status').textContent = riskOn ? 'RISK-ON' : 'RISK-OFF';
+  if (!riskOn) statusCard.classList.add('red');
 
   const sectorList = document.getElementById('sector-list');
-  sectorList.innerHTML = '<h4>Sector exposure (by cost)</h4>';
-  Object.entries(buckets).sort((a, b) => b[1] - a[1]).forEach(([s, v]) => {
-    const pct = v / totalCost * 100;
+  sectorList.innerHTML = '<h4>Exposure by sector (market value)</h4>';
+  Object.entries(buckets).sort((a, b) => b[1] - a[1]).forEach(([s, w]) => {
+    const pct = w * 100;
     const row = document.createElement('div');
     row.className = 'sector-row';
     row.innerHTML = `
@@ -214,7 +250,7 @@ function renderRisk(p) {
   if (flags.length === 0) {
     const d = document.createElement('div');
     d.className = 'flag muted';
-    d.textContent = 'No veto conditions active.';
+    d.textContent = 'No flags. All caps respected, prices clean.';
     flagList.appendChild(d);
   } else {
     flags.forEach(f => {
@@ -239,7 +275,7 @@ function renderTimeline(history) {
       <div class="timeline-summary">
         Total <strong>${fmtUsd(h.total)}</strong>,
         P&amp;L <span class="${cls}">${sign}${fmtUsd(h.pnl)} (${fmtPct(h.pnlPct)})</span>,
-        cash ${fmtUsd(h.cash)}
+        cash ${fmtUsd(h.cash)}${h.traded ? ', <strong>rebalanced</strong>' : ''}
       </div>
       <a class="timeline-link" href="https://github.com/${REPO}/blob/main/journal/${h.date}.md" target="_blank">view journal</a>
     `;
@@ -247,32 +283,31 @@ function renderTimeline(history) {
   });
 }
 
-function renderQuant(p, history) {
-  // BL weights vs current
+function renderQuant(p, history, trades) {
+  // Target weights vs actual
   const blRows = document.getElementById('bl-rows');
   const blMeta = document.getElementById('bl-meta');
   blRows.innerHTML = '';
-  if (!p.bl_weights) {
+  const targets = p.target_weights;
+  if (!targets) {
     blMeta.textContent = 'not yet computed';
-    blRows.innerHTML = '<div class="quant-empty">BL output will appear after the next cron run.</div>';
+    blRows.innerHTML = '<div class="quant-empty">Targets will appear after the first run.</div>';
   } else {
-    blMeta.textContent = `run ${(p.bl_run_ts || '').slice(0, 16).replace('T', ' ')} UTC`;
-    const currentByTicker = {};
-    Object.entries(p.positions).forEach(([t, pos]) => {
-      currentByTicker[t] = pos.shares * pos.cost_basis;
-    });
-    const totalCost = Object.values(currentByTicker).reduce((a, b) => a + b, 0) || 1;
-    const sorted = Object.entries(p.bl_weights).sort((a, b) => b[1] - a[1]);
-    sorted.forEach(([t, target]) => {
-      const cur = (currentByTicker[t] || 0) / totalCost;
-      const delta = target - cur;
+    const strat = p.strategy || {};
+    blMeta.textContent = `last rebalance ${p.last_rebalance || '--'} · satellite ${((strat.satellite_budget || 0) * 100).toFixed(0)}%`;
+    const { rows } = positionValues(p);
+    const cur = Object.fromEntries(rows.map(r => [r.ticker, r.weight]));
+    const names = [...new Set([...Object.keys(targets), ...Object.keys(cur)])]
+      .sort((a, b) => (targets[b] || 0) - (targets[a] || 0));
+    names.forEach(t => {
+      const target = targets[t] || 0, c = cur[t] || 0, delta = c - target;
+      const maxW = Math.max(0.3, target, c);
       const row = document.createElement('div');
       row.className = 'bl-row';
-      const maxW = Math.max(0.25, target, cur);
       row.innerHTML = `
         <span class="bl-tk">${t}</span>
         <div class="bl-bar-wrap">
-          <div class="bl-bar cur" style="width: ${(cur / maxW * 100).toFixed(1)}%"></div>
+          <div class="bl-bar cur" style="width: ${(c / maxW * 100).toFixed(1)}%"></div>
           <div class="bl-bar tgt" style="width: ${(target / maxW * 100).toFixed(1)}%"></div>
         </div>
         <span class="bl-delta ${delta >= 0 ? 'pos' : 'neg'}">${delta >= 0 ? '+' : ''}${(delta * 100).toFixed(1)}pp</span>
@@ -307,42 +342,27 @@ function renderQuant(p, history) {
       d.innerHTML = `<div class="mc-val">${c.value}</div><div class="mc-lab">${c.label}</div>`;
       mcGrid.appendChild(d);
     });
-    if (mc.veto) {
+    if ((mc.flags || []).length) {
       const v = document.createElement('div');
       v.className = 'mc-veto-banner';
-      v.innerHTML = `<strong>VETO</strong> — ${(mc.veto_flags || []).join(' · ')}`;
+      v.innerHTML = `<strong>FLAGS</strong> (informational, never block trades): ${mc.flags.join(' · ')}`;
       mcVeto.appendChild(v);
     }
   }
 
-  // Options overlay
-  const opt = p.options_overlay;
+  // Recent trades
   const optStatus = document.getElementById('opt-status');
   const optBody = document.getElementById('opt-body');
   optBody.innerHTML = '';
-  if (!opt) {
-    optStatus.textContent = 'no signal';
-    optBody.innerHTML = '<div class="quant-empty">BSM overlay will appear after the next cron run.</div>';
+  if (!trades.length) {
+    optStatus.textContent = 'none yet';
+    optBody.innerHTML = '<div class="quant-empty">Fills appear here after the first rebalance.</div>';
   } else {
-    optStatus.textContent = opt.status;
-    optStatus.classList.add(opt.status === 'ACTIVE' ? 'status-active' : 'status-monitoring');
-    optBody.innerHTML = `
-      <div class="opt-summary">
-        ${opt.ticker} protective put · K=$${opt.strike.toFixed(2)} · T=${opt.tenor_days}d · σ=${(opt.sigma * 100).toFixed(1)}%
-      </div>
-      <div class="opt-greeks">
-        <span><b>BSM</b> $${opt.put_value_per_share.toFixed(2)}/sh</span>
-        <span><b>Δ</b> ${opt.delta.toFixed(3)}</span>
-        <span><b>Γ</b> ${opt.gamma.toFixed(4)}</span>
-        <span><b>Θ</b> $${opt.theta_per_day.toFixed(3)}/d</span>
-        <span><b>Vega</b> $${opt.vega.toFixed(3)}</span>
-      </div>
-      <div class="opt-triggers">
-        ${Object.entries(opt.triggers || {}).map(([k, v]) =>
-          `<span class="opt-trig ${v ? 'pass' : 'fail'}">${v ? '●' : '○'} ${k.replace(/_/g, ' ')}</span>`
-        ).join('')}
-      </div>
-    `;
+    const realized = p.realized_pnl || 0;
+    optStatus.textContent = `${trades.length} fills · realized ${realized >= 0 ? '+' : ''}${fmtUsd(realized)}`;
+    optBody.innerHTML = `<div class="opt-triggers">${trades.slice(-12).reverse().map(t =>
+      `<span class="opt-trig ${t.side === 'BUY' ? 'pass' : 'fail'}">${t.ts.slice(0, 10)} ${t.side} ${t.ticker} ${fmtUsd(t.notional)}</span>`
+    ).join('')}</div>`;
   }
 
   renderQuantChart(history);
