@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: write
+  issues: write
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
@@ -47,4 +48,19 @@ jobs:
           else
             git commit -m "daily run $(date -u +%Y-%m-%d)"
             git push
+          fi
+
+      - name: Strategy-review tripwire (book below $950)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python scripts/review_tripwire.py > review.md
+          if [ -s review.md ]; then
+            open=$(gh issue list --label strategy-review --state open --json number -q length)
+            if [ "$open" = "0" ]; then
+              gh issue create --label strategy-review \
+                --title "Strategy review: book closed below \$950" --body-file review.md
+            else
+              echo "strategy-review issue already open"
+            fi
           fi
