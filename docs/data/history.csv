@@ -1,0 +1,2 @@
+date_utc,total_value,cash,holdings_value,pnl_usd,pnl_pct,var_95_usd,cvar_95_usd,sim_sharpe,p_ruin,bl_run,bench_value,data_status
+2026-12-03,999.50,-0.00,999.50,-0.50,-0.05,24.92,30.86,-0.725,0.3207,1,,ok

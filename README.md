@@ -17,7 +17,23 @@ table below.
 ## Live P&L
 
 <!-- LIVE_PNL_START -->
-_v2 starts at $1,000 on its first run._
+**As of 2026-12-03 (UTC)** — Day 1
+
+| Total value | P&L | P&L % | Cash | Holdings |
+|-------------|-----|-------|------|----------|
+| $999.50 | $-0.50 (DOWN) | -0.05% | $-0.00 | $999.50 |
+
+### Top holdings
+
+| Ticker | Weight | P&L % |
+|--------|--------|-------|
+| SGOV | 35.0% | +0.00% |
+| SPY | 30.0% | +0.00% |
+| QQQ | 20.0% | +0.00% |
+| ANET | 6.3% | +0.00% |
+| AMD | 4.8% | +0.00% |
+| BE | 3.8% | +0.00% |
+
 <!-- LIVE_PNL_END -->
 
 ## Strategy
