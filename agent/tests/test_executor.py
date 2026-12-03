@@ -93,3 +93,18 @@ def test_completed_bar_drops_todays_partial_session():
     assert prices._completed(s, now=midday).iloc[-1] == 1.0
     assert prices._completed(s, now=evening).iloc[-1] == 2.0
     assert prices._yahoo("BITF") == "KEEL"
+
+
+def test_buys_never_leave_negative_cash_dust():
+    """Regression: 6dp share rounding left cash at -$0.00007 on the first live run."""
+    st = _state()
+    px = {"SPY": 738.86, "QQQ": 666.26, "SGOV": 100.42, "AMD": 457.75, "ANET": 198.88, "BE": 225.79}
+    tg = {"SPY": .30, "QQQ": .20, "SGOV": .35, "ANET": .0635, "AMD": .0485, "BE": .038}
+    executor.rebalance(st, px, tg)
+    assert st["cash"] >= 0.0
+
+
+def test_existing_negative_dust_is_healed():
+    st = _state(cash=-7.45e-05, positions={"SPY": {"shares": 1.0, "cost_basis": 500.0}})
+    executor.apply_trades(st, [])
+    assert st["cash"] == 0.0
