@@ -42,13 +42,22 @@ def save(state: dict) -> None:
 
 
 def mark_to_market(state: dict, prices: dict[str, float]) -> dict:
-    """Return a snapshot dict with current values, P&L, etc."""
+    """Return a snapshot dict with current values, P&L, etc.
+
+    A position with no price today is marked at its stored last_price and
+    flagged stale. It is never dropped: dropping it is how v1 silently lost
+    its BITF value when the ticker was renamed.
+    """
     positions = []
     holdings_value = 0.0
+    stale = []
     for ticker, pos in state["positions"].items():
         px = prices.get(ticker)
         if px is None:
-            continue
+            px = pos.get("last_price") or pos.get("cost_basis")
+            stale.append(ticker)
+        else:
+            pos["last_price"] = px
         mv = pos["shares"] * px
         cost = pos["shares"] * pos["cost_basis"]
         pnl = mv - cost
@@ -62,8 +71,9 @@ def mark_to_market(state: dict, prices: dict[str, float]) -> dict:
             "pnl_usd": pnl,
             "pnl_pct": pnl_pct,
             "weight_pct": 0.0,  # filled below
-            "conviction": pos.get("conviction", ""),
+            "sector": pos.get("sector", ""),
             "thesis": pos.get("thesis", ""),
+            "stale": ticker in stale,
         })
         holdings_value += mv
     total_value = holdings_value + state["cash"]
@@ -81,10 +91,14 @@ def mark_to_market(state: dict, prices: dict[str, float]) -> dict:
         "starting_capital": starting,
         "total_pnl_usd": total_pnl,
         "total_pnl_pct": total_pnl_pct,
+        "realized_pnl": state.get("realized_pnl", 0.0),
+        "stale_prices": stale,
     }
 
 
-# Schema contract: columns are APPEND-ONLY. daily.py reads index 1 and
+# Schema contract: columns are APPEND-ONLY. In v2 the "bl_run" column means
+# "trades executed today" (1/0); the name is kept so app.js keeps parsing.
+# daily.py reads index 1 and
 # docs/app.js destructures indices 0-10 positionally; extra trailing columns
 # are ignored by both, but inserting or reordering breaks them.
 HISTORY_HEADER = [

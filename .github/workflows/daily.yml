@@ -2,8 +2,10 @@ name: daily-run
 
 on:
   schedule:
-    # 4:30pm EDT = 20:30 UTC, weekdays (Mon-Fri)
-    - cron: "30 20 * * 1-5"
+    # 21:30 UTC = 4:30pm EST / 5:30pm EDT, weekdays: always after the close.
+    # GitHub often fires late; prices.py only uses completed bars, so a late
+    # run marks and trades on the right close either way.
+    - cron: "30 21 * * 1-5"
   workflow_dispatch:
 
 permissions:
@@ -32,7 +34,8 @@ jobs:
       - name: Sync data to /docs/data for GitHub Pages
         run: |
           mkdir -p docs/data
-          cp state/portfolio.json state/history.csv state/learning.json docs/data/
+          cp state/portfolio.json state/history.csv docs/data/
+          if [ -f state/trades.csv ]; then cp state/trades.csv docs/data/; fi
 
       - name: Commit updates
         run: |

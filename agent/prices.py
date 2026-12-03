@@ -1,13 +1,54 @@
-"""yfinance wrapper. Returns a price-per-ticker dict for a given date.
+"""yfinance wrapper.
 
-Falls back to last close if intraday is unavailable. Caches in-process only.
+Only COMPLETED daily bars are used: if a run fires while the US market is
+still open (GitHub cron is often hours late), today's partial bar is
+dropped so trades and marks use yesterday's close.
+
+TICKER_ALIASES maps a symbol we hold to the symbol Yahoo now lists it
+under (renames and redomiciles), so a rename never silently zeroes a
+position the way BITF -> KEEL did in v1.
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 import yfinance as yf
+
+TICKER_ALIASES = {
+    "BITF": "KEEL",  # Bitfarms -> Keel Infrastructure, 2026-06
+}
+NY = ZoneInfo("America/New_York")
+SESSION_CLOSE = time(16, 15)  # small buffer after the 16:00 ET close
+
+
+def _yahoo(t: str) -> str:
+    return TICKER_ALIASES.get(t, t)
+
+
+def _completed(series: pd.Series, now: datetime | None = None) -> pd.Series:
+    """Drop today's bar if the NY session has not closed yet."""
+    if series.empty:
+        return series
+    now_ny = (now or datetime.now(timezone.utc)).astimezone(NY)
+    last = pd.Timestamp(series.index[-1])
+    last_date = last.tz_convert(NY).date() if last.tzinfo else last.date()
+    if last_date == now_ny.date() and now_ny.time() < SESSION_CLOSE:
+        return series.iloc[:-1]
+    return series
+
+
+def latest_closes(history: pd.DataFrame) -> dict[str, float]:
+    """Last completed close per column of a fetch_history frame."""
+    out = {}
+    if history is None or history.empty:
+        return out
+    for t in history.columns:
+        s = history[t].dropna()
+        if not s.empty:
+            out[t] = float(s.iloc[-1])
+    return out
 
 
 def fetch_close_prices(tickers: list[str]) -> dict[str, float]:
@@ -18,10 +59,10 @@ def fetch_close_prices(tickers: list[str]) -> dict[str, float]:
     serial per-ticker fetch for any ticker the batch download missed.
     """
     out: dict[str, float] = {}
-    end = datetime.utcnow() + timedelta(days=1)
+    end = datetime.now(timezone.utc) + timedelta(days=1)
     start = end - timedelta(days=8)
     data = yf.download(
-        tickers=" ".join(tickers),
+        tickers=" ".join(_yahoo(t) for t in tickers),
         start=start.strftime("%Y-%m-%d"),
         end=end.strftime("%Y-%m-%d"),
         progress=False,
@@ -31,16 +72,18 @@ def fetch_close_prices(tickers: list[str]) -> dict[str, float]:
     )
     for t in tickers:
         try:
-            series = data[t]["Close"].dropna() if len(tickers) > 1 else data["Close"].dropna()
+            raw = data[_yahoo(t)]["Close"] if len(tickers) > 1 else data["Close"]
+            series = _completed(raw.dropna())
             out[t] = float(series.iloc[-1])
         except Exception:
             pass
     missing = [t for t in tickers if t not in out]
     for t in missing:
         try:
-            df = yf.Ticker(t).history(period="7d", auto_adjust=True)
-            if not df.empty:
-                out[t] = float(df["Close"].dropna().iloc[-1])
+            df = yf.Ticker(_yahoo(t)).history(period="7d", auto_adjust=True)
+            series = _completed(df["Close"].dropna()) if not df.empty else df
+            if len(series):
+                out[t] = float(series.iloc[-1])
         except Exception as e:
             print(f"[prices] failed to fetch {t}: {e}")
     return out
@@ -52,10 +95,10 @@ def fetch_history(tickers: list[str], days: int = 90) -> pd.DataFrame:
     Columns are tickers, index is trading date. Missing tickers are dropped.
     Used by quant/stats.py to estimate the rolling covariance matrix.
     """
-    end = datetime.utcnow() + timedelta(days=1)
+    end = datetime.now(timezone.utc) + timedelta(days=1)
     start = end - timedelta(days=int(days * 1.6) + 10)  # buffer for weekends/holidays
     data = yf.download(
-        tickers=" ".join(tickers),
+        tickers=" ".join(_yahoo(t) for t in tickers),
         start=start.strftime("%Y-%m-%d"),
         end=end.strftime("%Y-%m-%d"),
         progress=False,
@@ -67,9 +110,9 @@ def fetch_history(tickers: list[str], days: int = 90) -> pd.DataFrame:
     for t in tickers:
         try:
             if len(tickers) > 1:
-                series = data[t]["Close"].dropna()
+                series = _completed(data[_yahoo(t)]["Close"].dropna())
             else:
-                series = data["Close"].dropna()
+                series = _completed(data["Close"].dropna())
             if len(series) >= 2:
                 frames[t] = series
         except Exception:

@@ -1,172 +1,109 @@
-"""Daily entrypoint. On first run, seeds the portfolio from planner targets.
-On subsequent runs, marks to market, updates the learning loop, writes a
-journal entry, appends to history, and refreshes the README P&L table.
+"""Daily entrypoint for the v2 core + AI-satellite paper book.
+
+Each run:
+  1. fetches ~14 months of daily closes for the strategy universe plus any
+     held names (one yfinance call; last COMPLETED bar only),
+  2. marks the book to market (missing prices carry the last known price),
+  3. on the first run of each ISO week (or when the book is empty) computes
+     strategy.target_weights and executes the trades via executor.rebalance,
+     unless data quality is degraded,
+  4. writes analytics, the journal, history.csv, trades.csv and the README.
 
 No real broker. No real money. Paper only.
 """
 from __future__ import annotations
 
+import csv
 import sys
 import traceback
 from datetime import date, datetime, timezone
 from pathlib import Path
 
-from . import analytics, planner, portfolio, prices, risk
-from quant import bsm
+import pandas as pd
 
-BL_HISTORY_DAYS = 90
-REBALANCE_THRESHOLD_PCT = 3.0
+from . import analytics, executor, portfolio, prices, risk, strategy
 
-# BSM put overlay parameters
-PUT_TICKER = "NVDA"
-PUT_NVDA_WEIGHT_TRIGGER = 0.15
-PUT_REALIZED_VOL_TRIGGER = 0.35
-PUT_P_RUIN_TRIGGER = 0.08
-PUT_MIN_CASH_USD = 50.0
-PUT_STRIKE_FRAC = 0.90
-PUT_TENOR_DAYS = 60
-PUT_MAX_SPEND_USD = 30.0
+HISTORY_DAYS = 420           # 252d momentum + 21d skip + 200d SMA all fit in ~14 months
 RISK_FREE_RATE = 0.045
+STARTING_CAPITAL_USD = 1000.0
 
 ROOT = Path(__file__).resolve().parent.parent
 JOURNAL_DIR = ROOT / "journal"
 README = ROOT / "README.md"
+TRADES_PATH = portfolio.STATE_DIR / "trades.csv"
+TRADES_HEADER = ["ts", "ticker", "side", "shares", "price", "notional", "cost", "realized_pnl"]
 
 
-def seed_portfolio() -> dict:
-    """First-run seed: buy target weights at today's close."""
-    tickers = list(planner.TARGET_WEIGHTS.keys())
-    px = prices.fetch_close_prices(tickers)
-    starting = planner.STARTING_CAPITAL_USD
-    positions = {}
-    spent = 0.0
-    for t, (weight_pct, conv, thesis) in planner.TARGET_WEIGHTS.items():
-        if t not in px:
-            print(f"[seed] missing price for {t}, skipping")
-            continue
-        budget = starting * weight_pct / 100
-        shares = round(budget / px[t], 4)
-        positions[t] = {
-            "shares": shares,
-            "cost_basis": px[t],
-            "thesis": thesis,
-            "conviction": conv,
-            "bought_at": datetime.now(timezone.utc).isoformat(),
-        }
-        spent += shares * px[t]
-    cash = starting - spent
-    state = {
-        "starting_capital": starting,
-        "cash": cash,
-        "positions": positions,
-        "inception_date": datetime.now(timezone.utc).date().isoformat(),
+def new_state() -> dict:
+    today = datetime.now(timezone.utc).date().isoformat()
+    return {
+        "version": 2,
+        "starting_capital": STARTING_CAPITAL_USD,
+        "cash": STARTING_CAPITAL_USD,
+        "realized_pnl": 0.0,
+        "positions": {},
+        "inception_date": today,
+        "peak_value": STARTING_CAPITAL_USD,
+        "last_rebalance": None,
         "last_run": None,
     }
-    portfolio.save(state)
-    return state
 
 
-def compute_quant_block(snapshot: dict, learning: dict, days: int = BL_HISTORY_DAYS) -> dict | None:
-    """Pull price history, run BL, return a quant snapshot dict.
+def _week(d: str) -> str:
+    y, w, _ = date.fromisoformat(d).isocalendar()
+    return f"{y}-W{w:02d}"
 
-    Returns None and logs the traceback on any failure — the daily cron
-    must stay green even if yfinance, scipy, or BL math hiccup.
-    """
+
+def is_rebalance_day(state: dict, today: str) -> bool:
+    if not state["positions"]:
+        return True
+    last = state.get("last_rebalance")
+    return last is None or _week(last) != _week(today)
+
+
+def _meta() -> dict[str, dict]:
+    return {t: {"thesis": strategy.thesis_of(t), "sector": strategy.sector_of(t)}
+            for t in strategy.all_tickers()}
+
+
+def append_trades(fills: list[dict]) -> None:
+    if not fills:
+        return
+    new = not TRADES_PATH.exists()
+    TRADES_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with TRADES_PATH.open("a", newline="") as f:
+        w = csv.writer(f)
+        if new:
+            w.writerow(TRADES_HEADER)
+        for fl in fills:
+            w.writerow([fl["ts"], fl["ticker"], fl["side"], f"{fl['shares']:.6f}",
+                        f"{fl['price']:.4f}", f"{fl['notional']:.2f}", f"{fl['cost']:.4f}",
+                        f"{fl['realized_pnl']:.2f}"])
+
+
+def compute_strategy_block(state: dict, history: pd.DataFrame, value: float) -> dict | None:
+    """Target weights + diagnostics from strategy.target_weights. Fail-soft."""
     try:
-        biases = learning.get("biases", {}) if learning else {}
-        history = prices.fetch_history(planner.universe_tickers(), days=days)
-        if history.empty or history.shape[0] < 20:
-            print("[quant] insufficient price history, skipping BL")
+        if history is None or history.empty:
             return None
-        bl_out = planner.compute_bl_weights(history, biases=biases)
-        current = {p["ticker"]: p["weight_pct"] / 100.0 for p in snapshot["positions"]}
-        rebalance = []
-        for t, target in bl_out["weights"].items():
-            cur = current.get(t, 0.0)
-            delta = target - cur
-            if abs(delta) * 100 >= REBALANCE_THRESHOLD_PCT:
-                rebalance.append({
-                    "ticker": t,
-                    "current_pct": cur * 100,
-                    "target_pct": target * 100,
-                    "delta_pct": delta * 100,
-                })
-        rebalance.sort(key=lambda x: -abs(x["delta_pct"]))
+        out = strategy.target_weights(history, state.get("peak_value"), value)
+        sig = out["signals"]
         return {
-            "bl_weights": bl_out["weights"],
-            "mu_bl": bl_out["mu_bl"],
-            "n_views": bl_out["n_views"],
-            "rebalance": rebalance,
-            "bl_run_ts": datetime.now(timezone.utc).isoformat(),
-            "history": history,  # kept for downstream MC/BSM, not serialized
+            "targets": out["weights"],
+            "selected": out["selected"],
+            "risk_on": out["risk_on"],
+            "throttled": out["throttled"],
+            "satellite_budget": out["satellite_budget"],
+            "signals": [
+                {"ticker": t, "momentum": r["momentum"], "above_trend": r["above_trend"],
+                 "vol": r["vol"] if pd.notna(r["vol"]) else None}
+                for t, r in sig.iterrows()
+            ],
+            "history": history,
         }
     except Exception:
         traceback.print_exc()
-        print("[quant] BL pipeline failed, continuing without quant block")
-        return None
-
-
-def compute_options_overlay(snapshot: dict, quant: dict | None, mc_report: dict | None) -> dict | None:
-    """Paper-only BSM put overlay on NVDA. Returns None if data is missing.
-
-    Always returns the BSM values and the trigger evaluation. The journal
-    will show STATUS=ACTIVE when all four trigger conditions are met,
-    MONITORING otherwise.
-    """
-    if not quant or quant.get("history") is None:
-        return None
-    history = quant["history"]
-    if PUT_TICKER not in history.columns:
-        return None
-    try:
-        nvda_prices = history[PUT_TICKER].dropna()
-        if len(nvda_prices) < 5:
-            return None
-        spot = float(nvda_prices.iloc[-1])
-        strike = round(spot * PUT_STRIKE_FRAC, 2)
-        tail = nvda_prices.tail(30)
-        import numpy as np
-        daily_log_r = np.log(tail / tail.shift(1)).dropna().tolist()
-        sigma = bsm.realized_vol_annual(daily_log_r)
-        if sigma <= 0:
-            return None
-        T = PUT_TENOR_DAYS / 252.0
-        put_v = bsm.put_price(spot, strike, RISK_FREE_RATE, sigma, T)
-        g = bsm.greeks(spot, strike, RISK_FREE_RATE, sigma, T, option="put")
-
-        nvda_position = next((p for p in snapshot["positions"] if p["ticker"] == PUT_TICKER), None)
-        nvda_weight = (nvda_position["weight_pct"] / 100.0) if nvda_position else 0.0
-        p_ruin = mc_report["p_ruin"] if mc_report else 0.0
-        cash = snapshot["cash"]
-        triggers = {
-            "nvda_weight_gt_15pct": nvda_weight > PUT_NVDA_WEIGHT_TRIGGER,
-            "realized_vol_gt_35pct": sigma > PUT_REALIZED_VOL_TRIGGER,
-            "p_ruin_gt_8pct": p_ruin > PUT_P_RUIN_TRIGGER,
-            "cash_gt_50": cash > PUT_MIN_CASH_USD,
-        }
-        active = all(triggers.values())
-        nvda_shares = nvda_position["shares"] if nvda_position else 0.0
-        notional_hedge = put_v * nvda_shares
-        return {
-            "ticker": PUT_TICKER,
-            "spot": spot,
-            "strike": strike,
-            "sigma": sigma,
-            "tenor_days": PUT_TENOR_DAYS,
-            "put_value_per_share": put_v,
-            "delta": g.delta,
-            "gamma": g.gamma,
-            "theta_per_day": g.theta,
-            "vega": g.vega,
-            "notional_hedge_usd": notional_hedge,
-            "max_spend_usd": PUT_MAX_SPEND_USD,
-            "triggers": triggers,
-            "status": "ACTIVE" if active else "MONITORING",
-            "nvda_weight_pct": nvda_weight * 100,
-        }
-    except Exception:
-        traceback.print_exc()
-        print("[options] BSM overlay failed, continuing")
+        print("[strategy] target computation failed, no trades today")
         return None
 
 
@@ -176,11 +113,11 @@ def _history_window_days(state: dict) -> int:
     try:
         inception = state.get("inception_date")
         if not inception:
-            return BL_HISTORY_DAYS
+            return HISTORY_DAYS
         age = (datetime.now(timezone.utc).date() - date.fromisoformat(inception)).days
-        return max(BL_HISTORY_DAYS, age + 10)
+        return max(HISTORY_DAYS, age + 10)
     except Exception:
-        return BL_HISTORY_DAYS
+        return HISTORY_DAYS
 
 
 def _port_curve_with_today(snapshot: dict) -> list[tuple[str, float]]:
@@ -210,7 +147,7 @@ def compute_realized_block(state: dict, snapshot: dict) -> dict | None:
 def compute_benchmark_block(state: dict, snapshot: dict, history, days: int) -> dict | None:
     """Benchmark curve (backfilled from inception) + benchmark-relative stats.
 
-    SPY already rides along in the BL history fetch; ^GSPC is fetched only
+    SPY already rides along in the strategy history fetch; ^GSPC is fetched only
     if SPY is missing, so the happy path adds zero network calls.
     """
     try:
@@ -246,7 +183,7 @@ def compute_benchmark_block(state: dict, snapshot: dict, history, days: int) -> 
 
 
 def compute_risk_decomp_block(snapshot: dict, quant: dict | None) -> dict | None:
-    """Parametric per-position risk decomposition off the BL covariance.
+    """Parametric per-position risk decomposition off the 60-day covariance.
 
     Same sleeve weighting as mc_risk_report (MV / gross holdings over names
     present in the history frame). Closed-form, deterministic, fail-soft.
@@ -385,10 +322,10 @@ def _fmt(v: float | None, pattern: str = "{:+.2f}%", na: str = "n/a") -> str:
 def write_journal(
     snapshot: dict,
     risk_rep: dict,
-    learning: dict,
-    quant: dict | None = None,
+    strat: dict | None = None,
+    fills: list[dict] | None = None,
+    trade_note: str = "",
     mc_report: dict | None = None,
-    options: dict | None = None,
     realized: dict | None = None,
     benchmark: dict | None = None,
     attribution: dict | None = None,
@@ -419,15 +356,62 @@ def write_journal(
         for f in risk_rep["flags"]:
             lines.append(f"- {f}")
         lines.append("")
+
+    lines.append("## Trades today")
+    if fills:
+        lines.append("")
+        lines.append("| Side | Ticker | Shares | Price | Notional | Cost | Realized |")
+        lines.append("|------|--------|--------|-------|----------|------|----------|")
+        for fl in fills:
+            lines.append(
+                f"| {fl['side']} | {fl['ticker']} | {fl['shares']:.4f} | ${fl['price']:.2f} | "
+                f"${fl['notional']:.2f} | ${fl['cost']:.3f} | ${fl['realized_pnl']:+.2f} |"
+            )
+    else:
+        lines.append(f"- None. {trade_note}".rstrip())
+    lines.append("")
+
+    if strat:
+        lines.append("## Strategy")
+        lines.append(
+            f"- Regime: {'risk-on (SPY above 200d)' if strat['risk_on'] else 'RISK-OFF (SPY below 200d), satellite halved'}"
+        )
+        if strat["throttled"]:
+            lines.append("- Drawdown throttle ACTIVE: satellite capped")
+        lines.append(f"- Satellite budget: {strat['satellite_budget']*100:.0f}%")
+        lines.append(f"- Selected: {', '.join(strat['selected']) or 'none'}")
+        lines.append("")
+        lines.append("### Target vs actual")
+        lines.append("| Ticker | Sector | Target % | Actual % | Δ |")
+        lines.append("|--------|--------|----------|----------|---|")
+        cur_by = {p["ticker"]: p["weight_pct"] for p in snapshot["positions"]}
+        names = sorted(set(strat["targets"]) | set(cur_by),
+                       key=lambda t: -strat["targets"].get(t, 0.0))
+        for t in names:
+            tgt = strat["targets"].get(t, 0.0) * 100
+            cur = cur_by.get(t, 0.0)
+            lines.append(f"| {t} | {strategy.sector_of(t)} | {tgt:.1f}% | {cur:.1f}% | {cur - tgt:+.1f}pp |")
+        lines.append("")
+        lines.append("### Satellite signals (12-1 momentum rank)")
+        lines.append("| Ticker | Momentum | Above 200d | Vol (ann) |")
+        lines.append("|--------|----------|------------|-----------|")
+        for s in strat["signals"]:
+            lines.append(
+                f"| {s['ticker']} | {s['momentum']*100:+.1f}% | {'yes' if s['above_trend'] else 'no'} | "
+                f"{_fmt(s['vol'] * 100 if s['vol'] is not None else None, '{:.0f}%')} |"
+            )
+        lines.append("")
+
     lines.append("## Positions")
     lines.append("")
-    lines.append("| Ticker | Shares | Cost | Price | MV | P&L | Weight | Conviction |")
-    lines.append("|--------|--------|------|-------|-----|-----|--------|------------|")
+    lines.append("| Ticker | Shares | Cost | Price | MV | P&L | Weight | Sector |")
+    lines.append("|--------|--------|------|-------|-----|-----|--------|--------|")
     for p in snapshot["positions"]:
+        stale = " (stale)" if p.get("stale") else ""
         lines.append(
-            f"| {p['ticker']} | {p['shares']:.4f} | ${p['cost_basis']:.2f} | ${p['price']:.2f} | "
+            f"| {p['ticker']} | {p['shares']:.4f} | ${p['cost_basis']:.2f} | ${p['price']:.2f}{stale} | "
             f"${p['market_value']:.2f} | ${p['pnl_usd']:+.2f} ({p['pnl_pct']:+.2f}%) | "
-            f"{p['weight_pct']:.1f}% | {p['conviction']} |"
+            f"{p['weight_pct']:.1f}% | {strategy.sector_of(p['ticker'])} |"
         )
     lines.append("")
     lines.append("## Sector exposure")
@@ -550,46 +534,12 @@ def write_journal(
             )
         lines.append("")
 
-    lines.append("## Learning loop (conviction biases)")
-    biases = learning.get("biases", {})
-    if biases:
-        for t, b in sorted(biases.items(), key=lambda x: -x[1]):
-            lines.append(f"- {t}: {b:+.3f}")
-    else:
-        lines.append("- (no biases yet, first run)")
-
-    if quant:
-        lines.append("")
-        lines.append("## Quant analytics")
-        lines.append(f"- BL views applied: {quant['n_views']}")
-        lines.append(f"- BL run: {quant['bl_run_ts']}")
-        lines.append("")
-        lines.append("### BL target weights vs current")
-        lines.append("| Ticker | Current % | BL target % | Δ |")
-        lines.append("|--------|-----------|-------------|---|")
-        cur_by = {p["ticker"]: p["weight_pct"] for p in snapshot["positions"]}
-        for t in sorted(quant["bl_weights"], key=lambda x: -quant["bl_weights"][x]):
-            cur = cur_by.get(t, 0.0)
-            tgt = quant["bl_weights"][t] * 100
-            lines.append(f"| {t} | {cur:.1f}% | {tgt:.1f}% | {tgt - cur:+.1f}pp |")
-        if quant["rebalance"]:
-            lines.append("")
-            lines.append("### Rebalance candidates (|Δ| ≥ 3pp)")
-            for r in quant["rebalance"]:
-                lines.append(
-                    f"- {r['ticker']}: {r['current_pct']:.1f}% → {r['target_pct']:.1f}% "
-                    f"({r['delta_pct']:+.1f}pp)"
-                )
-        else:
-            lines.append("")
-            lines.append("_No rebalance candidates above threshold._")
-
     if mc_report:
         lines.append("")
         lines.append("## Quant risk snapshot (Monte Carlo — SIMULATED)")
         lines.append(
             f"_{mc_report['n_paths']:,} paths × {mc_report['horizon_days']}d, "
-            f"drift={mc_report['drift_source']}. Forward-looking simulation — "
+            f"drift={mc_report['drift_source']}. Informational only, never blocks trades. Forward-looking simulation, "
             f"distinct from the realized metrics above._"
         )
         lines.append("")
@@ -597,7 +547,7 @@ def write_journal(
         lines.append("|--------|-------|------|")
 
         def _flag(cond: bool) -> str:
-            return "**VETO**" if cond else "OK"
+            return "FLAG" if cond else "OK"
 
         from .risk import (
             VAR_LIMIT_USD,
@@ -619,11 +569,6 @@ def write_journal(
             f"{mc_report['p_ruin']*100:.2f}% | "
             f"{_flag(mc_report['p_ruin'] > P_RUIN_LIMIT)} |"
         )
-        if mc_report["veto"]:
-            lines.append("")
-            lines.append("**MC VETO active** — executor would not trade:")
-            for fl in mc_report["veto_flags"]:
-                lines.append(f"- {fl}")
 
     if risk_decomp and risk_decomp.get("positions"):
         lines.append("")
@@ -673,30 +618,6 @@ def write_journal(
         for sc in stress["scenarios"]:
             lines.append(f"- **{sc['name']}** — {sc['description']}")
 
-    if options:
-        lines.append("")
-        lines.append("## Options overlay (paper only)")
-        lines.append(
-            f"_{options['ticker']} protective put — "
-            f"K=${options['strike']:.2f}, T={options['tenor_days']}d, "
-            f"σ={options['sigma']*100:.1f}%, STATUS: **{options['status']}**_"
-        )
-        lines.append("")
-        lines.append("| Metric | Value |")
-        lines.append("|--------|-------|")
-        lines.append(f"| Spot | ${options['spot']:.2f} |")
-        lines.append(f"| BSM put value | ${options['put_value_per_share']:.2f}/share |")
-        lines.append(f"| Delta | {options['delta']:+.3f} |")
-        lines.append(f"| Gamma | {options['gamma']:.4f} |")
-        lines.append(f"| Theta (daily) | ${options['theta_per_day']:+.3f}/share |")
-        lines.append(f"| Vega (per 1 vol pt) | ${options['vega']:.3f} |")
-        lines.append(f"| Notional hedge (BSM × shares) | ${options['notional_hedge_usd']:.2f} |")
-        lines.append(f"| Budget cap | ${options['max_spend_usd']:.2f} |")
-        lines.append("")
-        lines.append("### Trigger conditions")
-        for k, v in options["triggers"].items():
-            lines.append(f"- {'PASS' if v else 'FAIL'} — {k}")
-
     path.write_text("\n".join(lines) + "\n")
     return path
 
@@ -738,92 +659,96 @@ def update_readme(snapshot: dict, history_count: int) -> None:
 def main() -> int:
     state = portfolio.load()
     if not state.get("starting_capital"):
-        print("[daily] seeding new portfolio")
-        state = seed_portfolio()
+        print("[daily] new v2 book: $1,000 cash")
+        state = new_state()
 
-    tickers = list(state["positions"].keys())
-    px = prices.fetch_close_prices(tickers)
+    held = list(state["positions"].keys())
+    universe = sorted(set(strategy.all_tickers()) | set(held))
+    try:
+        history = prices.fetch_history(universe, days=max(HISTORY_DAYS, _history_window_days(state)))
+    except Exception:
+        traceback.print_exc()
+        print("[daily] price history fetch failed; marking from latest closes only")
+        history = pd.DataFrame()
+    px = prices.latest_closes(history)
+    missing_held = [t for t in held if t not in px]
+    if missing_held:
+        px.update(prices.fetch_close_prices(missing_held))
     if not px:
         print("[daily] no prices fetched, aborting")
         return 1
 
     snapshot = portfolio.mark_to_market(state, px)
+    data_quality = compute_data_quality_block(state, px, history, snapshot)
+    strat = compute_strategy_block(state, history, snapshot["total_value"])
+
+    today = snapshot["as_of"][:10]
+    fills: list[dict] = []
+    trade_note = ""
+    if not is_rebalance_day(state, today):
+        trade_note = f"Holding; next rebalance on the first run of the week (last {state.get('last_rebalance')})."
+    elif strat is None:
+        trade_note = "Strategy targets unavailable (price history failed)."
+    elif data_quality and data_quality.get("status") == "degraded" and state["positions"]:
+        trade_note = "Skipped: data quality degraded, trading on bad prices is worse than waiting."
+    else:
+        fills = executor.rebalance(state, px, strat["targets"], meta=_meta())
+        state["last_rebalance"] = today
+        state["target_weights"] = strat["targets"]
+        trade_note = "Rebalance day, everything already within the 2pp band."
+        append_trades(fills)
+        snapshot = portfolio.mark_to_market(state, px)
+    if strat:
+        state["target_weights"] = state.get("target_weights") or strat["targets"]
+        state["strategy"] = {k: strat[k] for k in ("selected", "risk_on", "throttled", "satellite_budget")}
+        state["strategy"]["signals"] = strat["signals"]
+    state["peak_value"] = max(state.get("peak_value") or 0.0, snapshot["total_value"])
+
     risk_rep = risk.risk_report(snapshot)
-
-    # learning loop needs the prior total to compute day delta
-    history = portfolio.HISTORY_PATH
-    prior_total = None
-    if history.exists():
-        rows = history.read_text().strip().splitlines()
-        if len(rows) > 1:
-            prior_total = float(rows[-1].split(",")[1])
-
-    learning = risk.update_biases(snapshot, prior_total)
+    mc_report = risk.mc_risk_report(snapshot, history) if history is not None and not history.empty else None
+    if mc_report:
+        state["mc_report"] = {k: v for k, v in mc_report.items() if k != "veto_flags"}
+        state["mc_report"]["flags"] = mc_report["veto_flags"]
 
     hist_days = _history_window_days(state)
-    quant = compute_quant_block(snapshot, learning, days=hist_days)
-    mc_report = None
-    if quant:
-        state["bl_weights"] = quant["bl_weights"]
-        state["bl_run_ts"] = quant["bl_run_ts"]
-        mc_report = risk.mc_risk_report(snapshot, quant["history"], mu_bl=quant["mu_bl"])
-        if mc_report:
-            state["mc_report"] = {k: v for k, v in mc_report.items() if k != "veto_flags"}
-            state["mc_report"]["veto_flags"] = mc_report["veto_flags"]
-            if mc_report["veto"]:
-                risk_rep["status"] = "RED"
-                risk_rep["flags"].extend(mc_report["veto_flags"])
-
-    options = compute_options_overlay(snapshot, quant, mc_report)
-    if options:
-        state["options_overlay"] = {k: v for k, v in options.items() if k != "triggers"}
-        state["options_overlay"]["triggers"] = options["triggers"]
-
-    quant_history = quant["history"] if quant else None
+    quant_like = {"history": history} if history is not None and not history.empty else None
     realized = compute_realized_block(state, snapshot)
-    benchmark = compute_benchmark_block(state, snapshot, quant_history, hist_days)
-    attribution = compute_attribution_block(state, snapshot, quant_history, benchmark)
-    risk_decomp = compute_risk_decomp_block(snapshot, quant)
+    benchmark = compute_benchmark_block(state, snapshot, history, hist_days)
+    attribution = compute_attribution_block(state, snapshot, history, benchmark)
+    risk_decomp = compute_risk_decomp_block(snapshot, quant_like)
     stress = compute_stress_block(snapshot)
-    data_quality = compute_data_quality_block(state, px, quant_history, snapshot)
-    if realized:
-        state["realized"] = realized
-    if benchmark:
-        state["benchmark"] = benchmark
-    if attribution:
-        state["attribution"] = attribution
-    if risk_decomp:
-        state["risk_decomposition"] = risk_decomp
-    if stress:
-        state["stress_tests"] = stress
-    if data_quality:
-        state["data_quality"] = data_quality
+    for key, val in [("realized", realized), ("benchmark", benchmark), ("attribution", attribution),
+                     ("risk_decomposition", risk_decomp), ("stress_tests", stress),
+                     ("data_quality", data_quality)]:
+        if val:
+            state[key] = val
 
     bench_today = None
     if benchmark:
-        today_s = snapshot["as_of"][:10]
-        past = [p for p in benchmark["curve"] if p["date"] <= today_s]
+        past = [p for p in benchmark["curve"] if p["date"] <= today]
         if past:
             bench_today = past[-1]["value"]
 
     portfolio.append_history(
-        snapshot, mc_report=mc_report, bl_run=bool(quant),
+        snapshot, mc_report=mc_report, bl_run=bool(fills),
         bench_value=bench_today,
         data_status=data_quality["status"] if data_quality else "",
     )
     portfolio.save(state)
 
     write_journal(
-        snapshot, risk_rep, learning, quant=quant, mc_report=mc_report, options=options,
-        realized=realized, benchmark=benchmark, attribution=attribution,
-        risk_decomp=risk_decomp, stress=stress, data_quality=data_quality,
+        snapshot, risk_rep, strat=strat, fills=fills, trade_note=trade_note,
+        mc_report=mc_report, realized=realized, benchmark=benchmark,
+        attribution=attribution, risk_decomp=risk_decomp, stress=stress,
+        data_quality=data_quality,
     )
 
-    history_rows = history.read_text().strip().splitlines() if history.exists() else []
+    history_rows = portfolio.HISTORY_PATH.read_text().strip().splitlines() if portfolio.HISTORY_PATH.exists() else []
     update_readme(snapshot, max(0, len(history_rows) - 1))
 
     print(f"[daily] total ${snapshot['total_value']:.2f}, "
-          f"P&L ${snapshot['total_pnl_usd']:+.2f} ({snapshot['total_pnl_pct']:+.2f}%)")
+          f"P&L ${snapshot['total_pnl_usd']:+.2f} ({snapshot['total_pnl_pct']:+.2f}%), "
+          f"{len(fills)} trades")
     return 0
 
 

@@ -1,0 +1,95 @@
+"""executor: paper fills, bands, costs, realized P&L. No network."""
+from __future__ import annotations
+
+import pytest
+
+from agent import executor, portfolio
+
+
+def _state(cash=1000.0, positions=None):
+    return {"cash": cash, "realized_pnl": 0.0, "positions": positions or {}}
+
+
+def test_initial_buy_deploys_targets_and_pays_costs():
+    st = _state()
+    px = {"SPY": 500.0, "SGOV": 100.0}
+    fills = executor.rebalance(st, px, {"SPY": 0.6, "SGOV": 0.4})
+    assert {f["ticker"] for f in fills} == {"SPY", "SGOV"}
+    assert st["positions"]["SPY"]["shares"] == pytest.approx(600 / 500, rel=1e-3)  # scaled for costs
+    cost = sum(f["cost"] for f in fills)
+    assert cost == pytest.approx(1000 * executor.COST_BPS / 1e4, rel=1e-3)
+    assert st["cash"] >= 0
+    assert executor.book_value(st, px) == pytest.approx(1000 - cost, abs=0.01)
+
+
+def test_band_suppresses_small_drift():
+    st = _state(cash=0.0, positions={
+        "SPY": {"shares": 1.2, "cost_basis": 500.0},
+        "SGOV": {"shares": 4.0, "cost_basis": 100.0},
+    })
+    px = {"SPY": 505.0, "SGOV": 100.0}  # SPY ~60.2% vs 60% target
+    assert executor.plan_trades(st, px, {"SPY": 0.6, "SGOV": 0.4}) == []
+
+
+def test_full_exit_and_sells_fund_buys():
+    st = _state(cash=0.0, positions={"NVDA": {"shares": 2.0, "cost_basis": 100.0}})
+    px = {"NVDA": 150.0, "SGOV": 100.0}
+    fills = executor.rebalance(st, px, {"SGOV": 1.0})
+    assert fills[0]["side"] == "SELL" and fills[0]["ticker"] == "NVDA"
+    assert "NVDA" not in st["positions"]
+    # realized = 2 x (150 - 100) minus sell cost
+    assert st["realized_pnl"] == pytest.approx(100 - 300 * executor.COST_BPS / 1e4)
+    assert st["cash"] >= 0
+    assert st["positions"]["SGOV"]["shares"] > 2.9
+
+
+def test_cash_never_negative_when_targets_overshoot():
+    st = _state(cash=100.0)
+    px = {"A": 10.0, "B": 10.0}
+    executor.rebalance(st, px, {"A": 0.7, "B": 0.7})  # 140% of book
+    assert st["cash"] >= 0
+
+
+def test_partial_sell_books_realized_and_keeps_avg_cost():
+    st = _state(cash=0.0, positions={"A": {"shares": 10.0, "cost_basis": 10.0}})
+    px = {"A": 20.0}
+    fills = executor.rebalance(st, px, {"A": 0.5}, band=0.0, min_trade=0.0)
+    assert fills[0]["side"] == "SELL"
+    assert st["positions"]["A"]["shares"] == pytest.approx(5.0)
+    assert st["positions"]["A"]["cost_basis"] == 10.0
+    assert st["realized_pnl"] == pytest.approx(50 - 100 * executor.COST_BPS / 1e4)
+
+
+def test_missing_price_is_never_traded():
+    st = _state(cash=0.0, positions={"KEEL": {"shares": 7.0, "cost_basis": 4.0, "last_price": 2.0}})
+    trades = executor.plan_trades(st, {"SGOV": 100.0}, {"SGOV": 1.0})
+    assert all(t["ticker"] != "KEEL" for t in trades)
+
+
+def test_mark_to_market_carries_forward_missing_price():
+    """Regression for v1's BITF->KEEL rename: a missing price must not zero a position."""
+    st = {"starting_capital": 1000.0, "cash": 100.0, "positions": {
+        "SPY": {"shares": 1.0, "cost_basis": 500.0},
+        "BITF": {"shares": 10.0, "cost_basis": 4.0, "last_price": 6.0},
+    }}
+    snap = portfolio.mark_to_market(st, {"SPY": 510.0})
+    assert snap["total_value"] == pytest.approx(100 + 510 + 60)
+    assert snap["stale_prices"] == ["BITF"]
+    bitf = next(p for p in snap["positions"] if p["ticker"] == "BITF")
+    assert bitf["stale"] and bitf["market_value"] == pytest.approx(60.0)
+    assert st["positions"]["SPY"]["last_price"] == 510.0
+
+
+def test_completed_bar_drops_todays_partial_session():
+    from datetime import datetime, timezone
+
+    import pandas as pd
+
+    from agent import prices
+
+    s = pd.Series([1.0, 2.0], index=pd.to_datetime(["2026-12-02", "2026-12-03"]))
+    midday = datetime(2026, 12, 3, 16, 20, tzinfo=timezone.utc)   # 11:20 ET
+    evening = datetime(2026, 12, 3, 21, 30, tzinfo=timezone.utc)  # 16:30 ET
+    assert prices._completed(s, now=midday).iloc[-1] == 1.0
+    assert prices._completed(s, now=evening).iloc[-1] == 2.0
+    assert prices._yahoo("BITF") == "KEEL"
