@@ -16,12 +16,20 @@ Rules:
 """
 from __future__ import annotations
 
+import math
 from datetime import datetime, timezone
 
 BAND = 0.02
 MIN_TRADE_USD = 5.0
 COST_BPS = 5.0
 SHARE_DECIMALS = 6
+CASH_DUST = 1e-3  # sub-cent float residue is treated as zero
+
+
+def _floor_shares(x: float) -> float:
+    """Round DOWN so a buy can never spend more cash than it was sized for."""
+    q = 10 ** SHARE_DECIMALS
+    return math.floor(x * q) / q
 
 
 def _now() -> str:
@@ -86,6 +94,8 @@ def apply_trades(
     ts = ts or _now()
     meta = meta or {}
     fills = []
+    if -CASH_DUST < state["cash"] < 0:
+        state["cash"] = 0.0
     state.setdefault("realized_pnl", 0.0)
     buys = [t for t in trades if t["side"] == "BUY"]
     sells = [t for t in trades if t["side"] == "SELL"]
@@ -110,13 +120,13 @@ def apply_trades(
     scale = min(1.0, state["cash"] / need) if need > 0 else 1.0
     for tr in buys:
         t, px = tr["ticker"], tr["price"]
-        sh = round(tr["shares"] * scale, SHARE_DECIMALS)
+        sh = _floor_shares(tr["shares"] * scale)
         if sh <= 0:
             continue
         notional = sh * px
         cost = notional * cost_bps / 1e4
         if notional + cost > state["cash"] + 1e-9:
-            sh = round(state["cash"] / (px * (1 + cost_bps / 1e4)), SHARE_DECIMALS)
+            sh = _floor_shares(state["cash"] / (px * (1 + cost_bps / 1e4)))
             notional, cost = sh * px, sh * px * cost_bps / 1e4
             if sh <= 0:
                 continue
@@ -134,7 +144,7 @@ def apply_trades(
         pos["last_price"] = px
         fills.append({"ts": ts, "ticker": t, "side": "BUY", "shares": sh, "price": px,
                       "notional": notional, "cost": cost, "realized_pnl": 0.0})
-    if abs(state["cash"]) < 1e-6:  # float dust from cost scaling
+    if abs(state["cash"]) < CASH_DUST:
         state["cash"] = 0.0
     return fills
 
