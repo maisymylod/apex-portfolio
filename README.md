@@ -42,7 +42,7 @@ table below.
 |---|---|---|
 | Core | 50% | 30% SPY + 20% QQQ, always |
 | AI satellite | up to 45% | From 19 names (hyperscalers, semis, datacenter infra, power, one miner): the top 9 by 12-1 month momentum that are above their 200-day average. Inverse-volatility sizing, 10% cap per name, 20% per sector |
-| T-bills | 5% + leftovers | SGOV. Unfilled satellite slots land here, never in idle cash |
+| T-bills | 5% + leftovers | SGOV. Unfilled satellite slots land here, never in idle cash. Its yield arrives as monthly dividends, which are credited to cash |
 
 Brakes:
 - SPY below its 200-day average halves the satellite.
@@ -96,7 +96,8 @@ How to read these honestly:
 ```
 agent/
   strategy.py    v2 rules: universe, signals, target weights (pure, no network)
-  executor.py    paper fills: bands, costs, avg-cost basis, realized P&L
+  executor.py    paper fills: bands, costs, avg-cost basis, realized P&L,
+                 dividends credited to cash and splits applied on ex-dates
   prices.py      yfinance wrapper: completed bars only, ticker-rename aliases
   portfolio.py   state I/O, mark-to-market (missing prices carry forward)
   risk.py        concentration flags + informational Monte Carlo

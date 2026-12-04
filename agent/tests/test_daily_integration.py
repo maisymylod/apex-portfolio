@@ -49,6 +49,7 @@ def sandbox(monkeypatch, tmp_path, fake_market):
 
     monkeypatch.setattr(prices, "fetch_close_prices", fake_close)
     monkeypatch.setattr(prices, "fetch_history", fake_history)
+    monkeypatch.setattr(prices, "fetch_actions", lambda tickers: ({}, []))
     return tmp_path
 
 
@@ -211,3 +212,38 @@ def test_append_history_migrates_legacy_header(tmp_path, monkeypatch):
     new = rows[2].split(",")
     assert new[portfolio.HISTORY_HEADER.index("bench_value")] == "1005.50"
     assert new[portfolio.HISTORY_HEADER.index("data_status")] == "ok"
+
+
+def test_dividend_is_credited_once_across_reruns(sandbox, monkeypatch, fake_market):
+    assert daily.main() == 0  # seed
+    state = json.loads((sandbox / "state" / "portfolio.json").read_text())
+    held = next(iter(state["positions"]))
+    shares = state["positions"][held]["shares"]
+    bar = fake_market.index[-1].date().isoformat()
+    # pretend the previous run traded on the bar before, and the held name went ex today
+    state["last_bar"] = fake_market.index[-2].date().isoformat()
+    (sandbox / "state" / "portfolio.json").write_text(json.dumps(state))
+    monkeypatch.setattr(
+        prices, "fetch_actions",
+        lambda tickers: ({held: [{"date": bar, "type": "dividend", "value": 0.5}]}, []),
+    )
+    cash0 = state["cash"]
+    assert daily.main() == 0
+    assert daily.main() == 0  # rerun: same event must not pay twice
+    after = json.loads((sandbox / "state" / "portfolio.json").read_text())
+    assert after["dividends_usd"] == pytest.approx(shares * 0.5)
+    assert after["cash"] == pytest.approx(cash0 + shares * 0.5)
+    assert after["last_bar"] == bar
+    trades = (sandbox / "state" / "trades.csv").read_text()
+    assert trades.count(",DIV,") == 1
+
+
+def test_failed_action_fetch_does_not_advance_window(sandbox, monkeypatch, fake_market):
+    assert daily.main() == 0
+    state = json.loads((sandbox / "state" / "portfolio.json").read_text())
+    state["last_bar"] = "2000-01-01"
+    (sandbox / "state" / "portfolio.json").write_text(json.dumps(state))
+    monkeypatch.setattr(prices, "fetch_actions", lambda tickers: ({}, list(tickers)))
+    assert daily.main() == 0
+    after = json.loads((sandbox / "state" / "portfolio.json").read_text())
+    assert after["last_bar"] == "2000-01-01"

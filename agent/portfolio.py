@@ -92,6 +92,7 @@ def mark_to_market(state: dict, prices: dict[str, float]) -> dict:
         "total_pnl_usd": total_pnl,
         "total_pnl_pct": total_pnl_pct,
         "realized_pnl": state.get("realized_pnl", 0.0),
+        "dividends_usd": state.get("dividends_usd", 0.0),
         "stale_prices": stale,
     }
 

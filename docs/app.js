@@ -359,9 +359,10 @@ function renderQuant(p, history, trades) {
     optBody.innerHTML = '<div class="quant-empty">Fills appear here after the first rebalance.</div>';
   } else {
     const realized = p.realized_pnl || 0;
-    optStatus.textContent = `${trades.length} fills · realized ${realized >= 0 ? '+' : ''}${fmtUsd(realized)}`;
+    const divs = p.dividends_usd || 0;
+    optStatus.textContent = `${trades.length} fills · realized ${realized >= 0 ? '+' : ''}${fmtUsd(realized)} · dividends ${fmtUsd(divs)}`;
     optBody.innerHTML = `<div class="opt-triggers">${trades.slice(-12).reverse().map(t =>
-      `<span class="opt-trig ${t.side === 'BUY' ? 'pass' : 'fail'}">${t.ts.slice(0, 10)} ${t.side} ${t.ticker} ${fmtUsd(t.notional)}</span>`
+      `<span class="opt-trig ${t.side === 'BUY' || t.side === 'DIV' ? 'pass' : t.side === 'SELL' ? 'fail' : ''}">${t.ts.slice(0, 10)} ${t.side} ${t.ticker} ${fmtUsd(t.notional)}</span>`
     ).join('')}</div>`;
   }
 

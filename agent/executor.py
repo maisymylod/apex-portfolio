@@ -155,3 +155,61 @@ def rebalance(state: dict, prices: dict[str, float], targets: dict[str, float],
     min_trade = kw.pop("min_trade", MIN_TRADE_USD)
     trades = plan_trades(state, prices, targets, band=band, min_trade=min_trade)
     return apply_trades(state, trades, meta=meta, ts=ts, **kw)
+
+
+ACTIONS_MEMORY = 500  # applied-event keys kept in state for de-duplication
+
+
+def apply_corporate_actions(
+    state: dict,
+    actions: dict[str, list[dict]],
+    after: str,
+    through: str,
+    ts: str | None = None,
+) -> list[dict]:
+    """Credit dividends to cash and apply splits to held positions.
+
+    An event counts when after < ex-date <= through. `after` is the last
+    bar the previous run traded on, so the shares held now were held at
+    that close and are entitled to anything that went ex since. Each
+    event is applied once, keyed in state["actions_applied"], so a rerun
+    or an overlapping window never pays a dividend twice.
+
+    Returns trade-log rows (side DIV or SPLIT).
+    """
+    ts = ts or _now()
+    applied = list(state.get("actions_applied") or [])
+    seen = set(applied)
+    rows: list[dict] = []
+    for t in sorted(actions):
+        pos = state["positions"].get(t)
+        if not pos:
+            continue
+        # a split and a dividend on the same day: yfinance quotes the
+        # dividend post-split, so apply the split first
+        for ev in sorted(actions[t], key=lambda e: (e["date"], e["type"] != "split")):
+            if not (after < ev["date"] <= through):
+                continue
+            key = f"{t}:{ev['date']}:{ev['type']}"
+            if key in seen:
+                continue
+            if ev["type"] == "split" and ev["value"] > 0:
+                r = ev["value"]
+                pos["shares"] = round(pos["shares"] * r, SHARE_DECIMALS)
+                pos["cost_basis"] = pos["cost_basis"] / r
+                if pos.get("last_price"):
+                    pos["last_price"] = pos["last_price"] / r
+                rows.append({"ts": ts, "ticker": t, "side": "SPLIT", "shares": pos["shares"],
+                             "price": r, "notional": 0.0, "cost": 0.0, "realized_pnl": 0.0})
+            elif ev["type"] == "dividend" and ev["value"] > 0:
+                amt = pos["shares"] * ev["value"]
+                state["cash"] = state.get("cash", 0.0) + amt
+                state["dividends_usd"] = state.get("dividends_usd", 0.0) + amt
+                rows.append({"ts": ts, "ticker": t, "side": "DIV", "shares": pos["shares"],
+                             "price": ev["value"], "notional": amt, "cost": 0.0, "realized_pnl": 0.0})
+            else:
+                continue
+            seen.add(key)
+            applied.append(key)
+    state["actions_applied"] = applied[-ACTIONS_MEMORY:]
+    return rows
