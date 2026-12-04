@@ -12,6 +12,12 @@ permissions:
   contents: write
   issues: write
 
+# A manual run overlapping the scheduled one could trade twice or lose a
+# day's state to a rejected push. Queue them instead.
+concurrency:
+  group: daily-run
+  cancel-in-progress: false
+
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 
@@ -47,10 +53,12 @@ jobs:
             echo "no changes"
           else
             git commit -m "daily run $(date -u +%Y-%m-%d)"
+            # a PR merged while this ran would reject a plain push
+            git pull --rebase
             git push
           fi
 
-      - name: Strategy-review tripwire (book below $950)
+      - name: Strategy-review tripwire (below $950, or 10% off the peak)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -58,8 +66,9 @@ jobs:
           if [ -s review.md ]; then
             open=$(gh issue list --label strategy-review --state open --json number -q length)
             if [ "$open" = "0" ]; then
+              tail -n +2 review.md > review_body.md
               gh issue create --label strategy-review \
-                --title "Strategy review: book closed below \$950" --body-file review.md
+                --title "$(head -n 1 review.md)" --body-file review_body.md
             else
               echo "strategy-review issue already open"
             fi

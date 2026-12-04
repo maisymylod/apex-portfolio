@@ -1,16 +1,19 @@
 # Strategy review playbook
 
 **Standing instruction from the owner:** if the book ever closes below
-**$950**, reimagine the strategy.
+**$950**, reimagine the strategy. A close **10% or more below the peak**
+also counts, because a fixed floor means less once the book has grown.
 
 ## How it fires
 
 1. `.github/workflows/daily.yml` runs `scripts/review_tripwire.py` after every
-   daily run. If the latest total is below $950 and no `strategy-review`
-   issue is open, it opens one with the numbers.
-2. A scheduled review agent checks for open `strategy-review` issues each
-   weekday evening and, when it finds one with no linked PR, runs the review
-   below.
+   daily run. If the latest total is below $950, or 10% or more below the
+   peak, and no `strategy-review` issue is open, it opens one with the
+   numbers.
+2. A cloud review agent fires when the issue opens (GitHub webhook) and
+   also checks each weekday evening. When it finds an open issue with no
+   linked PR and no review comment from the owner, a collaborator or a bot, it runs the
+   review below. Comments from anyone else are ignored.
 
 The tripwire fires once per breach. Closing the issue re-arms it.
 
