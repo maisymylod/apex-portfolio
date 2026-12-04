@@ -24,8 +24,14 @@ env:
 jobs:
   run:
     runs-on: ubuntu-latest
+    # main only accepts PRs (repo ruleset). This job pushes state with a
+    # deploy key, the ruleset's one bypass. The key lives in the `daily`
+    # environment, which only main can use, so branch workflows can't read it.
+    environment: daily
     steps:
       - uses: actions/checkout@v4
+        with:
+          ssh-key: ${{ secrets.DEPLOY_KEY }}
 
       - uses: actions/setup-python@v5
         with:
