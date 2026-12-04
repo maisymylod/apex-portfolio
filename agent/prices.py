@@ -121,3 +121,36 @@ def fetch_history(tickers: list[str], days: int = 90) -> pd.DataFrame:
         return pd.DataFrame()
     df = pd.concat(frames, axis=1).sort_index().ffill().dropna(how="all")
     return df.tail(days)
+
+
+def fetch_actions(tickers: list[str]) -> tuple[dict[str, list[dict]], list[str]]:
+    """Recent dividends and splits per ticker, keyed by ex-date.
+
+    Marks use raw closes, which drop by the dividend on the ex-date, so the
+    cash has to be credited separately or the book never earns yield (SGOV
+    pays its T-bill yield this way). Splits change the share count.
+
+    Returns ({ticker: [{"date", "type", "value"}]}, failed_tickers).
+    """
+    out: dict[str, list[dict]] = {}
+    failed: list[str] = []
+    for t in tickers:
+        try:
+            acts = yf.Ticker(_yahoo(t)).actions
+        except Exception as e:
+            print(f"[prices] failed to fetch actions for {t}: {e}")
+            failed.append(t)
+            continue
+        events = []
+        if acts is not None and not acts.empty:
+            for ts, row in acts.tail(30).iterrows():
+                d = pd.Timestamp(ts)
+                d = (d.tz_convert(NY) if d.tzinfo else d).date().isoformat()
+                div = float(row.get("Dividends", 0) or 0)
+                split = float(row.get("Stock Splits", 0) or 0)
+                if div > 0:
+                    events.append({"date": d, "type": "dividend", "value": div})
+                if split > 0 and split != 1:
+                    events.append({"date": d, "type": "split", "value": split})
+        out[t] = events
+    return out, failed

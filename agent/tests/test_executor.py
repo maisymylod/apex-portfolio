@@ -108,3 +108,45 @@ def test_existing_negative_dust_is_healed():
     st = _state(cash=-7.45e-05, positions={"SPY": {"shares": 1.0, "cost_basis": 500.0}})
     executor.apply_trades(st, [])
     assert st["cash"] == 0.0
+
+
+def _held_book():
+    return {"cash": 10.0, "positions": {
+        "SGOV": {"shares": 3.0, "cost_basis": 100.0, "last_price": 100.4},
+        "NVDA": {"shares": 0.5, "cost_basis": 1000.0, "last_price": 1200.0},
+    }}
+
+
+def test_dividend_credits_cash_once():
+    st = _held_book()
+    acts = {"SGOV": [{"date": "2026-12-01", "type": "dividend", "value": 0.33}]}
+    rows = executor.apply_corporate_actions(st, acts, after="2026-11-30", through="2026-12-01")
+    assert st["cash"] == pytest.approx(10.0 + 0.99)
+    assert st["dividends_usd"] == pytest.approx(0.99)
+    assert [r["side"] for r in rows] == ["DIV"]
+    again = executor.apply_corporate_actions(st, acts, after="2026-11-30", through="2026-12-01")
+    assert again == [] and st["cash"] == pytest.approx(10.99)
+
+
+def test_events_outside_window_or_unheld_are_ignored():
+    st = _held_book()
+    acts = {
+        "SGOV": [{"date": "2026-11-30", "type": "dividend", "value": 0.33},   # on `after`: not entitled
+                 {"date": "2026-12-05", "type": "dividend", "value": 0.33}],  # future
+        "SPY": [{"date": "2026-12-01", "type": "dividend", "value": 1.9}],    # not held
+    }
+    rows = executor.apply_corporate_actions(st, acts, after="2026-11-30", through="2026-12-01")
+    assert rows == [] and st["cash"] == 10.0
+
+
+def test_split_scales_shares_basis_and_last_price():
+    st = _held_book()
+    acts = {"NVDA": [{"date": "2026-12-01", "type": "split", "value": 10.0},
+                     {"date": "2026-12-01", "type": "dividend", "value": 0.01}]}
+    rows = executor.apply_corporate_actions(st, acts, after="2026-11-30", through="2026-12-01")
+    pos = st["positions"]["NVDA"]
+    assert pos["shares"] == pytest.approx(5.0)
+    assert pos["cost_basis"] == pytest.approx(100.0)
+    assert pos["last_price"] == pytest.approx(120.0)
+    assert [r["side"] for r in rows] == ["SPLIT", "DIV"]
+    assert st["cash"] == pytest.approx(10.0 + 5.0 * 0.01)  # dividend on post-split shares

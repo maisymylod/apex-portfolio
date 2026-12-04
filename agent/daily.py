@@ -61,6 +61,13 @@ def is_rebalance_day(state: dict, today: str) -> bool:
     return last is None or _week(last) != _week(today)
 
 
+def _latest_bar(history: pd.DataFrame | None) -> str | None:
+    """Date of the latest completed bar in the price history, or None."""
+    if history is None or history.empty:
+        return None
+    return pd.Timestamp(history.index[-1]).date().isoformat()
+
+
 def _meta() -> dict[str, dict]:
     return {t: {"thesis": strategy.thesis_of(t), "sector": strategy.sector_of(t)}
             for t in strategy.all_tickers()}
@@ -678,6 +685,23 @@ def main() -> int:
         print("[daily] no prices fetched, aborting")
         return 1
 
+    # Dividends and splits before marking: raw closes drop on the ex-date,
+    # so without this the book loses every dividend (and a split looks
+    # like a crash).
+    bar = _latest_bar(history)
+    action_rows: list[dict] = []
+    actions_ok = True
+    if bar and state["positions"]:
+        after = state.get("last_bar") or state.get("inception_date") or bar
+        try:
+            acts, failed = prices.fetch_actions(held)
+        except Exception:
+            traceback.print_exc()
+            acts, failed = {}, held
+        actions_ok = not failed
+        action_rows = executor.apply_corporate_actions(state, acts, after, bar)
+        append_trades(action_rows)
+
     snapshot = portfolio.mark_to_market(state, px)
     data_quality = compute_data_quality_block(state, px, history, snapshot)
     strat = compute_strategy_block(state, history, snapshot["total_value"])
@@ -698,6 +722,9 @@ def main() -> int:
         trade_note = "Rebalance day, everything already within the 2pp band."
         append_trades(fills)
         snapshot = portfolio.mark_to_market(state, px)
+    if bar and actions_ok:
+        # positions now on the book were held at this bar's close
+        state["last_bar"] = bar
     if strat:
         state["target_weights"] = state.get("target_weights") or strat["targets"]
         state["strategy"] = {k: strat[k] for k in ("selected", "risk_on", "throttled", "satellite_budget")}
@@ -737,7 +764,7 @@ def main() -> int:
     portfolio.save(state)
 
     write_journal(
-        snapshot, risk_rep, strat=strat, fills=fills, trade_note=trade_note,
+        snapshot, risk_rep, strat=strat, fills=action_rows + fills, trade_note=trade_note,
         mc_report=mc_report, realized=realized, benchmark=benchmark,
         attribution=attribution, risk_decomp=risk_decomp, stress=stress,
         data_quality=data_quality,
@@ -748,7 +775,7 @@ def main() -> int:
 
     print(f"[daily] total ${snapshot['total_value']:.2f}, "
           f"P&L ${snapshot['total_pnl_usd']:+.2f} ({snapshot['total_pnl_pct']:+.2f}%), "
-          f"{len(fills)} trades")
+          f"{len(fills)} trades, {len(action_rows)} dividends/splits")
     return 0
 
 
