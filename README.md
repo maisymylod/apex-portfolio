@@ -17,7 +17,7 @@ table below.
 ## Live P&L
 
 <!-- LIVE_PNL_START -->
-**As of 2026-12-15 (UTC)** — Day 9
+**As of 2026-12-16 (UTC)** — Day 10
 
 | Total value | P&L | P&L % | Cash | Holdings |
 |-------------|-----|-------|------|----------|
