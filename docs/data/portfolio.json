@@ -10,7 +10,7 @@
       "bought_at": "2026-12-03T18:41:57.399784+00:00",
       "thesis": "Datacenter networking.",
       "sector": "infra",
-      "last_price": 233.24000549316406
+      "last_price": 228.02000427246094
     },
     "QQQ": {
       "shares": 0.300033,
@@ -18,7 +18,7 @@
       "bought_at": "2026-12-03T18:41:57.399784+00:00",
       "thesis": "Broad-market core.",
       "sector": "core",
-      "last_price": 669.6300048828125
+      "last_price": 662.52001953125
     },
     "SGOV": {
       "shares": 2.974021,
@@ -26,7 +26,7 @@
       "bought_at": "2026-12-03T18:41:57.399784+00:00",
       "thesis": "T-bill ETF. Cash that earns yield.",
       "sector": "cash",
-      "last_price": 100.4000015258789
+      "last_price": 100.45999908447266
     },
     "SPY": {
       "shares": 0.405828,
@@ -34,7 +34,7 @@
       "bought_at": "2026-12-03T18:41:57.399784+00:00",
       "thesis": "Broad-market core.",
       "sector": "core",
-      "last_price": 729.6099853515625
+      "last_price": 723.4099731445312
     },
     "AMZN": {
       "shares": 0.244999,
@@ -42,7 +42,7 @@
       "bought_at": "2026-12-08T07:15:18.942817+00:00",
       "thesis": "AWS plus Trainium silicon.",
       "sector": "hyperscaler",
-      "last_price": 271.8399963378906
+      "last_price": 270.0199890136719
     },
     "AMD": {
       "shares": 0.025415,
@@ -50,7 +50,7 @@
       "bought_at": "2026-12-22T02:50:38.738063+00:00",
       "thesis": "Second-source GPUs.",
       "sector": "semi",
-      "last_price": 473.04998779296875
+      "last_price": 466.3699951171875
     },
     "MSFT": {
       "shares": 0.159009,
@@ -58,13 +58,13 @@
       "bought_at": "2026-12-29T03:56:56.093810+00:00",
       "thesis": "Azure plus OpenAI exposure.",
       "sector": "hyperscaler",
-      "last_price": 462.1700134277344
+      "last_price": 457.30999755859375
     }
   },
   "inception_date": "2026-12-03",
   "peak_value": 1005.8860266230611,
   "last_rebalance": "2026-12-29",
-  "last_run": "2027-01-01T02:03:32.437507+00:00",
+  "last_run": "2027-01-02T02:10:11.510059+00:00",
   "target_weights": {
     "SPY": 0.3,
     "QQQ": 0.2,
@@ -85,148 +85,148 @@
     "satellite_budget": 0.225,
     "signals": [
       {
-        "ticker": "MU",
-        "momentum": 1.34726725138747,
+        "ticker": "BE",
+        "momentum": 1.603942191818502,
         "above_trend": false,
-        "vol": 0.9866920943213007
+        "vol": 1.1604710438360855
       },
       {
-        "ticker": "BE",
-        "momentum": 1.1764505168933996,
+        "ticker": "MU",
+        "momentum": 1.5018456678657968,
         "above_trend": false,
-        "vol": 1.1624161346351527
+        "vol": 0.9872667012654068
       },
       {
         "ticker": "AMD",
-        "momentum": 0.9840452556390322,
+        "momentum": 1.1533389992235263,
         "above_trend": true,
-        "vol": 0.9854578365221371
+        "vol": 0.9833078688501448
       },
       {
         "ticker": "ANET",
-        "momentum": 0.3576594347320765,
+        "momentum": 0.4777257860626565,
         "above_trend": true,
-        "vol": 0.7241660904925119
+        "vol": 0.7214811118973801
       },
       {
         "ticker": "TSM",
-        "momentum": 0.2237233634832958,
+        "momentum": 0.27276413327793914,
         "above_trend": false,
-        "vol": 0.617238629187489
-      },
-      {
-        "ticker": "GEV",
-        "momentum": 0.17287167943647175,
-        "above_trend": false,
-        "vol": 0.6688539657955637
+        "vol": 0.6172346271849736
       },
       {
         "ticker": "VRT",
-        "momentum": 0.13495151120959958,
+        "momentum": 0.2346293830539068,
         "above_trend": false,
-        "vol": 0.8987575983390583
+        "vol": 0.899587650332359
+      },
+      {
+        "ticker": "GEV",
+        "momentum": 0.21987444120548605,
+        "above_trend": false,
+        "vol": 0.6632823754178678
       },
       {
         "ticker": "AMZN",
-        "momentum": 0.11492214447555194,
+        "momentum": 0.12880063804351516,
         "above_trend": true,
-        "vol": 0.3614545355748136
+        "vol": 0.35985847213568684
       },
       {
         "ticker": "ETN",
-        "momentum": 0.03981212441471338,
+        "momentum": 0.1076084610029866,
         "above_trend": false,
-        "vol": 0.5641184524231306
-      },
-      {
-        "ticker": "MSFT",
-        "momentum": 0.00849521386170271,
-        "above_trend": true,
-        "vol": 0.3268820195635026
+        "vol": 0.5608245960315305
       },
       {
         "ticker": "TLN",
-        "momentum": -0.020695809147601607,
+        "momentum": 0.0063065259074885915,
         "above_trend": true,
-        "vol": 0.6397627436931358
+        "vol": 0.5957685317705119
       },
       {
-        "ticker": "META",
-        "momentum": -0.03581242322920952,
+        "ticker": "MSFT",
+        "momentum": -0.016573646483748705,
         "above_trend": true,
-        "vol": 0.4246962334804311
+        "vol": 0.3266723024588337
       },
       {
         "ticker": "AVGO",
-        "momentum": -0.06669543310500847,
+        "momentum": -0.017452898746210255,
         "above_trend": true,
-        "vol": 0.6460328914535268
+        "vol": 0.6430897206504298
+      },
+      {
+        "ticker": "META",
+        "momentum": -0.024494153575374544,
+        "above_trend": true,
+        "vol": 0.42466515712657044
       },
       {
         "ticker": "GOOG",
-        "momentum": -0.07010103871163353,
+        "momentum": -0.05522057419326154,
         "above_trend": false,
-        "vol": 0.42143955228402097
+        "vol": 0.421276769781698
       },
       {
         "ticker": "NVDA",
-        "momentum": -0.18761566829180476,
+        "momentum": -0.1626499986399682,
         "above_trend": false,
-        "vol": 0.8453738597738258
+        "vol": 0.8451181257899834
       },
       {
         "ticker": "VST",
-        "momentum": -0.21262158068404813,
+        "momentum": -0.19082785110075073,
         "above_trend": false,
-        "vol": 0.6964670354112432
+        "vol": 0.6648309817602807
       },
       {
         "ticker": "CEG",
-        "momentum": -0.3270695904101998,
+        "momentum": -0.28611361722667783,
         "above_trend": false,
-        "vol": 0.6011218690361302
+        "vol": 0.5515729511081344
       },
       {
         "ticker": "NRG",
-        "momentum": -0.39413099680019303,
+        "momentum": -0.3577825363240237,
         "above_trend": false,
-        "vol": 0.6380615737491916
+        "vol": 0.6240997715132568
       },
       {
         "ticker": "IREN",
-        "momentum": -0.6221771022335967,
+        "momentum": -0.5879895549005165,
         "above_trend": false,
-        "vol": 1.2985486995001625
+        "vol": 1.296323488069689
       }
     ]
   },
   "mc_report": {
-    "var_1d_usd": 19.899896258026775,
-    "cvar_1d_usd": 24.724964894697447,
-    "median_max_drawdown": -0.2741916757755768,
-    "sim_sharpe": -1.0543218429597643,
-    "sim_return_ann": -0.20721578587821896,
-    "sim_vol_ann": 0.19653940327794844,
-    "p_ruin": 0.3496,
-    "ruin_threshold_usd": 691.2145021943303,
+    "var_1d_usd": 19.823880917183804,
+    "cvar_1d_usd": 24.631921118996143,
+    "median_max_drawdown": -0.2985475327006488,
+    "sim_sharpe": -1.3130713372157932,
+    "sim_return_ann": -0.25690285918946304,
+    "sim_vol_ann": 0.1956503442792332,
+    "p_ruin": 0.4402,
+    "ruin_threshold_usd": 686.851998518366,
     "n_paths": 10000,
     "horizon_days": 252,
     "veto": true,
     "drift_source": "historical",
     "flags": [
-      "Median MaxDD: -27.4% < -25%",
-      "P(ruin < $691): 35.0% > 15%"
+      "Median MaxDD: -29.9% < -25%",
+      "P(ruin < $687): 44.0% > 15%"
     ]
   },
   "realized": {
-    "n_obs": 22,
-    "cum_return_pct": -1.2550711150956628,
-    "ann_return_pct": -13.469434290518,
-    "vol_ann_pct": 15.302247829210616,
-    "sharpe": -1.1665106389479727,
-    "sortino": -1.702418981435899,
-    "calmar": -2.625221712553604,
-    "current_drawdown_pct": -1.8332731363227217,
+    "n_obs": 23,
+    "cum_return_pct": -1.8782859259477092,
+    "ann_return_pct": -18.759156015310552,
+    "vol_ann_pct": 15.072420814652036,
+    "sharpe": -1.6045759650321818,
+    "sortino": -2.3082979143938815,
+    "calmar": -3.656199853563404,
+    "current_drawdown_pct": -2.45283870596954,
     "max_drawdown_pct": -5.130779707522692,
     "underwater": [
       {
@@ -315,14 +315,18 @@
       },
       {
         "date": "2027-01-01",
-        "drawdown_pct": -1.8332731363227217
+        "drawdown_pct": -1.8332024376422784
+      },
+      {
+        "date": "2027-01-02",
+        "drawdown_pct": -2.45283870596954
       }
     ],
     "trailing": {
       "window_runs": 21,
-      "return_pct": -1.2056739520716842,
-      "vol_ann_pct": 15.680134280767255,
-      "sharpe": -1.1406764791298347
+      "return_pct": -2.4528387059695067,
+      "vol_ann_pct": 15.590600487161968,
+      "sharpe": -2.1250898695965414
     }
   },
   "attribution": {
@@ -330,63 +334,63 @@
       {
         "ticker": "ANET",
         "sector": "infra",
-        "weight_pct": 1.6867130029203512,
-        "cum_pnl_usd": 2.4536132835845947,
-        "cum_contribution_pct": 0.2453613283584595,
+        "weight_pct": 1.6594370205155256,
+        "cum_pnl_usd": 2.0808582164154075,
+        "cum_contribution_pct": 0.20808582164154074,
         "day_pnl_usd": 0.0,
         "day_contribution_pct": 0.0
       },
       {
         "ticker": "AMZN",
         "sector": "hyperscaler",
-        "weight_pct": 6.744703552363229,
-        "cum_pnl_usd": 1.4387037076263596,
-        "cum_contribution_pct": 0.14387037076263595,
-        "day_pnl_usd": 0.0,
-        "day_contribution_pct": 0.0
-      },
-      {
-        "ticker": "QQQ",
-        "sector": "core",
-        "weight_pct": 20.346472626374965,
-        "cum_pnl_usd": 1.0111097449951103,
-        "cum_contribution_pct": 0.10111097449951104,
+        "weight_pct": 6.742098618297049,
+        "cum_pnl_usd": 0.9928037332000912,
+        "cum_contribution_pct": 0.09928037332000911,
         "day_pnl_usd": 0.0,
         "day_contribution_pct": 0.0
       },
       {
         "ticker": "SGOV",
         "sector": "cash",
-        "weight_pct": 30.23868833669728,
-        "cum_pnl_usd": -0.082597451669983,
-        "cum_contribution_pct": -0.0082597451669983,
-        "day_pnl_usd": 0.0,
-        "day_contribution_pct": 0.0
-      },
-      {
-        "ticker": "MSFT",
-        "sector": "hyperscaler",
-        "weight_pct": 7.442325645987204,
-        "cum_pnl_usd": -0.24805365179443584,
-        "cum_contribution_pct": -0.024805365179443584,
+        "weight_pct": 30.44893271144052,
+        "cum_pnl_usd": 0.09583654753657811,
+        "cum_contribution_pct": 0.00958365475365781,
         "day_pnl_usd": 0.0,
         "day_contribution_pct": 0.0
       },
       {
         "ticker": "AMD",
         "sector": "semi",
-        "weight_pct": 1.2175375055231068,
-        "cum_pnl_usd": -0.8104847222900382,
-        "cum_contribution_pct": -0.08104847222900383,
+        "weight_pct": 1.2079684438612677,
+        "cum_pnl_usd": -0.9802567361450194,
+        "cum_contribution_pct": -0.09802567361450194,
+        "day_pnl_usd": 0.0,
+        "day_contribution_pct": 0.0
+      },
+      {
+        "ticker": "MSFT",
+        "sector": "hyperscaler",
+        "weight_pct": 7.410837253303125,
+        "cum_pnl_usd": -1.0208399151306224,
+        "cum_contribution_pct": -0.10208399151306224,
+        "day_pnl_usd": 0.0,
+        "day_contribution_pct": 0.0
+      },
+      {
+        "ticker": "QQQ",
+        "sector": "core",
+        "weight_pct": 20.25829561742085,
+        "cum_pnl_usd": -1.1221204899902375,
+        "cum_contribution_pct": -0.11221204899902375,
         "day_pnl_usd": 0.0,
         "day_contribution_pct": 0.0
       },
       {
         "ticker": "SPY",
         "sector": "core",
-        "weight_pct": 29.985961251780264,
-        "cum_pnl_usd": -3.7539090000000215,
-        "cum_contribution_pct": -0.37539090000000214,
+        "weight_pct": 29.919985127831595,
+        "cum_pnl_usd": -6.270047553955067,
+        "cum_contribution_pct": -0.6270047553955067,
         "day_pnl_usd": 0.0,
         "day_contribution_pct": 0.0
       }
@@ -394,183 +398,183 @@
     "sectors": [
       {
         "sector": "infra",
-        "weight_pct": 1.6867130029203512,
-        "cum_contribution_pct": 0.2453613283584595,
-        "day_contribution_pct": 0.0
-      },
-      {
-        "sector": "hyperscaler",
-        "weight_pct": 14.187029198350434,
-        "cum_contribution_pct": 0.11906500558319237,
+        "weight_pct": 1.6594370205155256,
+        "cum_contribution_pct": 0.20808582164154074,
         "day_contribution_pct": 0.0
       },
       {
         "sector": "cash",
-        "weight_pct": 30.23868833669728,
-        "cum_contribution_pct": -0.0082597451669983,
+        "weight_pct": 30.44893271144052,
+        "cum_contribution_pct": 0.00958365475365781,
+        "day_contribution_pct": 0.0
+      },
+      {
+        "sector": "hyperscaler",
+        "weight_pct": 14.152935871600175,
+        "cum_contribution_pct": -0.0028036181930531368,
         "day_contribution_pct": 0.0
       },
       {
         "sector": "semi",
-        "weight_pct": 1.2175375055231068,
-        "cum_contribution_pct": -0.08104847222900383,
+        "weight_pct": 1.2079684438612677,
+        "cum_contribution_pct": -0.09802567361450194,
         "day_contribution_pct": 0.0
       },
       {
         "sector": "core",
-        "weight_pct": 50.33243387815523,
-        "cum_contribution_pct": -0.2742799255004911,
+        "weight_pct": 50.178280745252444,
+        "cum_contribution_pct": -0.7392168043945304,
         "day_contribution_pct": 0.0
       }
     ],
     "cash_drag": {
       "cash_usd": 23.082595600851647,
-      "cash_weight_pct": 2.3375980783536123,
-      "sleeve_cum_return_pct": 0.0008691697217733108,
-      "book_cum_return_pct": -1.2550711150956657,
-      "cum_drag_pct": -1.255940284817439,
-      "sleeve_day_return_pct": -0.48842294415523124,
-      "book_day_return_pct": -0.477802754609169,
-      "day_drag_pct": 0.010620189546062253,
-      "bench_cum_return_pct": -0.9728722566595405,
-      "bench_day_return_pct": -0.9045640869538074
+      "cash_weight_pct": 2.352445207330077,
+      "sleeve_cum_return_pct": -0.6453790178295282,
+      "book_cum_return_pct": -1.878285925947705,
+      "cum_drag_pct": -1.2329069081181767,
+      "sleeve_day_return_pct": -0.6465832471280408,
+      "book_day_return_pct": -0.6312075810903983,
+      "day_drag_pct": 0.01537566603764251,
+      "bench_cum_return_pct": -1.8143758176889513,
+      "bench_day_return_pct": -0.8497707448512748
     },
     "excluded_from_mark": [],
     "day_attributed_pct": 0.0,
-    "day_residual_pct": -0.477802754609169,
-    "asof": "2027-01-01T02:03:31.105942+00:00"
+    "day_residual_pct": -0.6312075810903983,
+    "asof": "2027-01-02T02:10:10.511339+00:00"
   },
   "risk_decomposition": {
     "positions": [
       {
         "ticker": "QQQ",
-        "weight_pct": 20.833475550497667,
-        "vol_ann_pct": 34.22738764899228,
-        "component_var_1d_usd": 6.94665099935692,
-        "marginal_var_1d_usd_per_pp": 0.33343697178702286,
-        "risk_contribution_pct": 35.725154426231434
+        "weight_pct": 20.74634194418309,
+        "vol_ann_pct": 34.24507853426026,
+        "component_var_1d_usd": 6.878500775737386,
+        "marginal_var_1d_usd_per_pp": 0.33155246328454524,
+        "risk_contribution_pct": 35.76453472542677
       },
       {
         "ticker": "SPY",
-        "weight_pct": 30.703690122057115,
-        "vol_ann_pct": 22.630274657989023,
-        "component_var_1d_usd": 6.772696507053909,
-        "marginal_var_1d_usd_per_pp": 0.22058249285770687,
-        "risk_contribution_pct": 34.83054332496306
+        "weight_pct": 30.64079299410945,
+        "vol_ann_pct": 22.642461044761532,
+        "component_var_1d_usd": 6.71912010182153,
+        "marginal_var_1d_usd_per_pp": 0.21928675615912582,
+        "risk_contribution_pct": 34.93584024203995
       },
       {
         "ticker": "AMZN",
-        "weight_pct": 6.906141380563668,
-        "vol_ann_pct": 36.14545355748135,
-        "component_var_1d_usd": 1.9136018372006824,
-        "marginal_var_1d_usd_per_pp": 0.27708697690236067,
-        "risk_contribution_pct": 9.841248847918697
+        "weight_pct": 6.904523756495698,
+        "vol_ann_pct": 35.98584721356869,
+        "component_var_1d_usd": 1.8912331734870038,
+        "marginal_var_1d_usd_per_pp": 0.2739121828218424,
+        "risk_contribution_pct": 9.833403631448165
       },
       {
         "ticker": "MSFT",
-        "weight_pct": 7.620461405360592,
-        "vol_ann_pct": 32.68820195635026,
-        "component_var_1d_usd": 1.7001570626792415,
-        "marginal_var_1d_usd_per_pp": 0.22310421538035363,
-        "risk_contribution_pct": 8.743547591305038
+        "weight_pct": 7.589373096989656,
+        "vol_ann_pct": 32.66723024588337,
+        "component_var_1d_usd": 1.6806749240926073,
+        "marginal_var_1d_usd_per_pp": 0.2214510872787703,
+        "risk_contribution_pct": 8.7386130560435
       },
       {
         "ticker": "ANET",
-        "weight_pct": 1.7270853160805781,
-        "vol_ann_pct": 72.41660904925119,
-        "component_var_1d_usd": 1.0932960594546988,
-        "marginal_var_1d_usd_per_pp": 0.6330295610038587,
-        "risk_contribution_pct": 5.622590016574201
+        "weight_pct": 1.6994148230735768,
+        "vol_ann_pct": 72.148111189738,
+        "component_var_1d_usd": 1.0648864850873065,
+        "marginal_var_1d_usd_per_pp": 0.6266195108039267,
+        "risk_contribution_pct": 5.536841663067174
       },
       {
         "ticker": "AMD",
-        "weight_pct": 1.2466798702124133,
-        "vol_ann_pct": 98.5457836522137,
-        "component_var_1d_usd": 1.0219115381905437,
-        "marginal_var_1d_usd_per_pp": 0.8197064560097751,
-        "risk_contribution_pct": 5.255474546682216
+        "weight_pct": 1.2370698338796968,
+        "vol_ann_pct": 98.33078688501445,
+        "component_var_1d_usd": 1.0033489974471066,
+        "marginal_var_1d_usd_per_pp": 0.8110690035180995,
+        "risk_contribution_pct": 5.216879554261928
       },
       {
         "ticker": "SGOV",
-        "weight_pct": 30.962466355227967,
-        "vol_ann_pct": 0.21444790657281074,
-        "component_var_1d_usd": -0.003608694961054498,
-        "marginal_var_1d_usd_per_pp": -0.00011655063003226082,
-        "risk_contribution_pct": -0.01855875367465127
+        "weight_pct": 31.182483551268835,
+        "vol_ann_pct": 0.23243157758493876,
+        "component_var_1d_usd": -0.005022221417533294,
+        "marginal_var_1d_usd_per_pp": -0.00016105905770064734,
+        "risk_contribution_pct": -0.02611287228747841
       }
     ],
-    "portfolio_vol_ann_pct": 19.459522383962184,
-    "var_1d_usd": 19.444705308974942,
+    "portfolio_vol_ann_pct": 19.372591727872372,
+    "var_1d_usd": 19.232742236255405,
     "var_alpha": 0.05,
-    "diversification_ratio": 1.1106119043016227,
-    "hhi": 0.24457278686098535,
-    "effective_names": 4.08876233874866,
+    "diversification_ratio": 1.1109155915622975,
+    "hhi": 0.245130556462209,
+    "effective_names": 4.079458776711776,
     "excluded": [],
-    "sleeve_value_usd": 964.3666932481918,
-    "asof": "2027-01-01T02:03:31.105942+00:00"
+    "sleeve_value_usd": 958.1345451396713,
+    "asof": "2027-01-02T02:10:10.511339+00:00"
   },
   "stress_tests": {
     "scenarios": [
       {
         "name": "AI capex drawdown",
         "description": "hyperscalers cut datacenter capex; the whole buildout chain reprices",
-        "book_impact_usd": -88.4249576060115,
-        "book_return_pct": -8.954885947518212,
+        "book_impact_usd": -87.54011004472551,
+        "book_return_pct": -8.921583858457582,
         "bench_return_pct": -12.0,
-        "active_pct": 3.0451140524817877
+        "active_pct": 3.0784161415424176
       },
       {
         "name": "Rate shock +100bp",
         "description": "long rates jump; duration-heavy power and growth multiples compress",
-        "book_impact_usd": -49.198594551798706,
-        "book_return_pct": -4.9823920182416535,
+        "book_impact_usd": -48.71393602810608,
+        "book_return_pct": -4.964643808743674,
         "bench_return_pct": -7.000000000000001,
-        "active_pct": 2.0176079817583474
+        "active_pct": 2.0353561912563265
       },
       {
         "name": "Semis export controls",
         "description": "new China export restrictions hit the GPU supply chain",
-        "book_impact_usd": -39.89595367129898,
-        "book_return_pct": -4.04030405630259,
+        "book_impact_usd": -39.504909576008764,
+        "book_return_pct": -4.02611286898173,
         "bench_return_pct": -5.0,
-        "active_pct": 0.95969594369741
+        "active_pct": 0.9738871310182704
       },
       {
         "name": "BTC crash -40%",
         "description": "bitcoin halves; HPC-pivot miners trade as leveraged BTC despite the pivot",
-        "book_impact_usd": -9.940145207805175,
-        "book_return_pct": -1.0066486775631045,
+        "book_impact_usd": -9.847157832026369,
+        "book_return_pct": -1.003565614905049,
         "bench_return_pct": -2.0,
-        "active_pct": 0.9933513224368955
+        "active_pct": 0.9964343850949511
       },
       {
         "name": "Oil/energy spike",
         "description": "energy shock lifts power prices but squeezes miners and risk appetite",
-        "book_impact_usd": -25.820361078768002,
-        "book_return_pct": -2.6148543900278507,
+        "book_impact_usd": -25.602238921346444,
+        "book_return_pct": -2.609232743531618,
         "bench_return_pct": -4.0,
-        "active_pct": 1.3851456099721493
+        "active_pct": 1.390767256468382
       },
       {
         "name": "AGI acceleration melt-up",
         "description": "capability jump pulls forward the whole thesis (upside scenario)",
-        "book_impact_usd": 86.09042661659012,
-        "book_return_pct": 8.718465605148786,
+        "book_impact_usd": 85.22914351850206,
+        "book_return_pct": 8.686063459325604,
         "bench_return_pct": 10.0,
-        "active_pct": -1.2815343948512137
+        "active_pct": -1.313936540674396
       }
     ],
-    "asof": "2027-01-01T02:03:31.105942+00:00"
+    "asof": "2027-01-02T02:10:10.511339+00:00"
   },
   "data_quality": {
     "status": "ok",
     "issues": [],
     "missing_prices": [],
-    "last_bar": "2026-12-30"
+    "last_bar": "2026-12-31"
   },
   "benchmark": {
     "source": "SPY (adjusted close)",
-    "asof": "2027-01-01T02:03:31.105942+00:00",
+    "asof": "2027-01-02T02:10:10.511339+00:00",
     "curve": [
       {
         "date": "2026-12-03",
@@ -647,23 +651,27 @@
       {
         "date": "2026-12-30",
         "value": 990.2712774334046
+      },
+      {
+        "date": "2026-12-31",
+        "value": 981.8562418231105
       }
     ],
-    "n_obs": 21,
-    "port_cum_return_pct": -1.2550711150956628,
-    "bench_cum_return_pct": -0.9728722566595405,
-    "active_return_cum_pct": -0.28219885843612236,
-    "active_return_1d_pct": -0.477802754609169,
-    "beta": 0.09211750441419253,
-    "alpha_ann_pct": -16.575898682008802,
-    "tracking_error_ann_pct": 24.282971528522182,
-    "info_ratio": -0.15090095779725635,
+    "n_obs": 22,
+    "port_cum_return_pct": -1.8782859259477092,
+    "bench_cum_return_pct": -1.8143758176889513,
+    "active_return_cum_pct": -0.06391010825875787,
+    "active_return_1d_pct": -0.6312075810903983,
+    "beta": 0.09455774806934315,
+    "alpha_ann_pct": -22.283500662291125,
+    "tracking_error_ann_pct": 23.865538643077848,
+    "info_ratio": -0.041624905815433974,
     "up_capture": 0.11058162844202334,
-    "down_capture": 0.17270389198388775
+    "down_capture": 0.18557539678139315
   },
   "actions_applied": [
     "QQQ:2026-12-21:dividend"
   ],
-  "last_bar": "2026-12-30",
+  "last_bar": "2026-12-31",
   "dividends_usd": 0.354338973
 }
